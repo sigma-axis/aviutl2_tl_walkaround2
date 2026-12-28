@@ -77,10 +77,16 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="logging.cpp" />
+    <ClCompile Include="Settings.cpp" />
+    <ClCompile Include="Setting_Dlg.cpp" />
     <ClCompile Include="tl_walkaround2.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="logging.hpp" />
+    <ClInclude Include="Settings.hpp" />
+    <ClInclude Include="Setting_Dlg.hpp" />
+    <ClInclude Include="tl_walkaround2.hpp" />
+    <ClInclude Include="UndoHistory.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
