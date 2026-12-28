@@ -2,5 +2,5 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
-  <Project Path="tl_walkaround2.vcxproj" Id="41f078e7-b0f0-4d23-803e-1906819f63e2" />
+  <Project Path="tl_walkaround2/tl_walkaround2.vcxproj" Id="41f078e7-b0f0-4d23-803e-1906819f63e2" />
 </Solution>
