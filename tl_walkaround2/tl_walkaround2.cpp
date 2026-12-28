@@ -1265,6 +1265,11 @@ static void on_change_focus_object(void* param)
 	follow_focus();
 }
 
+static void on_reload_language(void* param)
+{
+	plugin_window.language_changed();
+}
+
 
 ////////////////////////////////
 // define menu items.
@@ -1749,4 +1754,5 @@ extern "C" __declspec(dllexport) void RegisterPlugin(HOST_APP_TABLE* host)
 	host->register_event_listener(EVENT_TYPE::CHANGE_EDIT_FRAME, nullptr, &on_frame_changed);
 	host->register_event_listener(EVENT_TYPE::UPDATE_OBJECT, nullptr, &on_update_object);
 	host->register_event_listener(EVENT_TYPE::CHANGE_FOCUS_OBJECT, nullptr, &on_change_focus_object);
+	host->register_event_listener(EVENT_TYPE::RELOAD_LANGUAGE, nullptr, &on_reload_language);
 }
