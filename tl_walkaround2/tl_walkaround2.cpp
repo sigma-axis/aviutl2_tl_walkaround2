@@ -47,20 +47,7 @@ using namespace tl_walkaround2;
 ////////////////////////////////
 // globals.
 ////////////////////////////////
-
 cooltime_undo_bundle<int, int> cursor_undo_queues{ 0 };
-
-template<class CharT>
-struct string_pool {
-	std::vector<std::basic_string<CharT>> pool{};
-	CharT const* operator()(std::basic_string<CharT>&& str)
-	{
-		return pool.emplace_back(std::move(str)).c_str();
-	}
-};
-
-string_pool<wchar_t> wstr_pool{};
-
 
 ////////////////////////////////
 // helper functions.
@@ -125,13 +112,6 @@ static std::vector<int> collect_mark_points(EDIT_SECTION* edit)
 	ret.resize(len);
 	edit->get_mark_frame_list(ret.data(), len);
 	return ret;
-}
-
-static wchar_t const* translate(wchar_t const* text, wchar_t const* section = nullptr)
-{
-	return config_handle->get_language_text(config_handle,
-		section != nullptr ? section :
-		(L"Plugin." PLUGIN_NAME), text);
 }
 
 static std::vector<std::pair<OBJECT_HANDLE, OBJECT_LAYER_FRAME>> get_selected_objects(EDIT_SECTION* edit)
@@ -1278,264 +1258,265 @@ constexpr struct {
 	wchar_t const* name;
 	void (*callback)(EDIT_SECTION* edit);
 } edit_menu_items[] = {
-	{ L"左の中間点(レイヤー)", [](EDIT_SECTION* edit)
+#define sub(name) PLUGIN_NAME L"\\" name
+	{ sub(L"左の中間点(レイヤー)"), [](EDIT_SECTION* edit)
 	{
 		move_layer_core(edit, false, true);
 	}
 	},
-	{ L"右の中間点(レイヤー)", [](EDIT_SECTION* edit)
+	{ sub(L"右の中間点(レイヤー)"), [](EDIT_SECTION* edit)
 	{
 		move_layer_core(edit, true, true);
 	}
 	},
-	{ L"左の境界(レイヤー)", [](EDIT_SECTION* edit)
+	{ sub(L"左の境界(レイヤー)"), [](EDIT_SECTION* edit)
 	{
 		move_layer_core(edit, false, false);
 	}
 	},
-	{ L"右の境界(レイヤー)", [](EDIT_SECTION* edit)
+	{ sub(L"右の境界(レイヤー)"), [](EDIT_SECTION* edit)
 	{
 		move_layer_core(edit, true, false);
 	}
 	},
-	{ L"左の中間点(シーン)", [](EDIT_SECTION* edit)
+	{ sub(L"左の中間点(シーン)"), [](EDIT_SECTION* edit)
 	{
 		move_scene_core(edit, false, true);
 	}
 	},
-	{ L"右の中間点(シーン)", [](EDIT_SECTION* edit)
+	{ sub(L"右の中間点(シーン)"), [](EDIT_SECTION* edit)
 	{
 		move_scene_core(edit, true, true);
 	}
 	},
-	{ L"左の境界(シーン)", [](EDIT_SECTION* edit)
+	{ sub(L"左の境界(シーン)"), [](EDIT_SECTION* edit)
 	{
 		move_scene_core(edit, false, false);
 	}
 	},
-	{ L"右の境界(シーン)", [](EDIT_SECTION* edit)
+	{ sub(L"右の境界(シーン)"), [](EDIT_SECTION* edit)
 	{
 		move_scene_core(edit, true, false);
 	}
 	},
-	{ L"左のマーク", [](EDIT_SECTION* edit)
+	{ sub(L"左のマーク"), [](EDIT_SECTION* edit)
 	{
 		move_to_mark(edit, false);
 	}
 	},
-	{ L"右のマーク", [](EDIT_SECTION* edit)
+	{ sub(L"右のマーク"), [](EDIT_SECTION* edit)
 	{
 		move_to_mark(edit, true);
 	}
 	},
-	{ L"マークへ移動 (1)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 0); } },
-	{ L"マークへ移動 (2)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 1); } },
-	{ L"マークへ移動 (3)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 2); } },
-	{ L"マークへ移動 (4)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 3); } },
-	{ L"マークへ移動 (5)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 4); } },
-	{ L"マークへ移動 (6)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 5); } },
-	{ L"マークへ移動 (7)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 6); } },
-	{ L"マークへ移動 (8)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 7); } },
-	{ L"マークへ移動 (9)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 8); } },
-	{ L"マークへ移動 (10)", [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 9); } },
-	{ L"左へ1ページ移動", [](EDIT_SECTION* edit)
+	{ sub(L"マークへ移動 (1)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 0); } },
+	{ sub(L"マークへ移動 (2)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 1); } },
+	{ sub(L"マークへ移動 (3)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 2); } },
+	{ sub(L"マークへ移動 (4)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 3); } },
+	{ sub(L"マークへ移動 (5)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 4); } },
+	{ sub(L"マークへ移動 (6)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 5); } },
+	{ sub(L"マークへ移動 (7)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 6); } },
+	{ sub(L"マークへ移動 (8)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 7); } },
+	{ sub(L"マークへ移動 (9)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 8); } },
+	{ sub(L"マークへ移動 (10)"), [](EDIT_SECTION* edit) { move_to_mark_absolute(edit, 9); } },
+	{ sub(L"左へ1ページ移動"), [](EDIT_SECTION* edit)
 	{
 		move_per_page(edit, -1.0);
 	}
 	},
-	{ L"右へ1ページ移動", [](EDIT_SECTION* edit)
+	{ sub(L"右へ1ページ移動"), [](EDIT_SECTION* edit)
 	{
 		move_per_page(edit, +1.0);
 	}
 	},
-	{ L"左へ一定量移動", [](EDIT_SECTION* edit)
+	{ sub(L"左へ一定量移動"), [](EDIT_SECTION* edit)
 	{
 		move_per_page(edit, -settings.search.page_rate);
 	}
 	},
-	{ L"右へ一定量移動", [](EDIT_SECTION* edit)
+	{ sub(L"右へ一定量移動"), [](EDIT_SECTION* edit)
 	{
 		move_per_page(edit, +settings.search.page_rate);
 	}
 	},
-	{ L"選択オブジェクトへ移動", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトへ移動"), [](EDIT_SECTION* edit)
 	{
 		move_to_focused(edit, true, true);
 	}
 	},
-	{ L"選択オブジェクトへ移動(フレームのみ)", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトへ移動(フレームのみ)"), [](EDIT_SECTION* edit)
 	{
 		move_to_focused(edit, false, true);
 	}
 	},
-	{ L"選択オブジェクトへ移動(レイヤーのみ)", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトへ移動(レイヤーのみ)"), [](EDIT_SECTION* edit)
 	{
 		move_to_focused(edit, true, false);
 	}
 	},
-	{ L"タイムラインの中央へ移動", &move_to_timeline_center },
+	{ sub(L"タイムラインの中央へ移動"), &move_to_timeline_center },
 
-	{ L"左のマークへスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"左のマークへスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_to_mark(edit, false);
 	}
 	},
-	{ L"右のマークへスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"右のマークへスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_to_mark(edit, true);
 	}
 	},
-	{ L"マークへスクロール (1)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 0); } },
-	{ L"マークへスクロール (2)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 1); } },
-	{ L"マークへスクロール (3)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 2); } },
-	{ L"マークへスクロール (4)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 3); } },
-	{ L"マークへスクロール (5)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 4); } },
-	{ L"マークへスクロール (6)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 5); } },
-	{ L"マークへスクロール (7)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 6); } },
-	{ L"マークへスクロール (8)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 7); } },
-	{ L"マークへスクロール (9)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 8); } },
-	{ L"マークへスクロール (10)", [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 9); } },
-	{ L"左へ1ページスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"マークへスクロール (1)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 0); } },
+	{ sub(L"マークへスクロール (2)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 1); } },
+	{ sub(L"マークへスクロール (3)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 2); } },
+	{ sub(L"マークへスクロール (4)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 3); } },
+	{ sub(L"マークへスクロール (5)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 4); } },
+	{ sub(L"マークへスクロール (6)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 5); } },
+	{ sub(L"マークへスクロール (7)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 6); } },
+	{ sub(L"マークへスクロール (8)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 7); } },
+	{ sub(L"マークへスクロール (9)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 8); } },
+	{ sub(L"マークへスクロール (10)"), [](EDIT_SECTION* edit) { scroll_to_mark_absolute(edit, 9); } },
+	{ sub(L"左へ1ページスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_horiz_per_page(edit, -1.0);
 	}
 	},
-	{ L"右へ1ページスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"右へ1ページスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_horiz_per_page(edit, +1.0);
 	}
 	},
-	{ L"左へ一定量スクロール", [](EDIT_SECTION* edit)
+	{ sub(L"左へ一定量スクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_horiz_per_page(edit, -settings.search.page_rate);
 	}
 	},
-	{ L"右へ一定量スクロール", [](EDIT_SECTION* edit)
+	{ sub(L"右へ一定量スクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_horiz_per_page(edit, +settings.search.page_rate);
 	}
 	},
-	{ L"先頭へスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"先頭へスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_horiz_to_start_end(edit, true);
 	}
 	},
-	{ L"最後へスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"最後へスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_horiz_to_start_end(edit, false);
 	}
 	},
-	{ L"カーソル位置へスクロール", &scroll_horiz_to_cursor },
-	{ L"選択オブジェクトへスクロール", &scroll_to_focused },
+	{ sub(L"カーソル位置へスクロール"), &scroll_horiz_to_cursor },
+	{ sub(L"選択オブジェクトへスクロール"), &scroll_to_focused },
 
-	{ L"上へスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"上へスクロール"), [](EDIT_SECTION* edit)
 	{
 		edit->set_display_layer_frame(
 			edit->info->display_layer_start - 1,
 			edit->info->display_frame_start);
 	}
 	},
-	{ L"下へスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"下へスクロール"), [](EDIT_SECTION* edit)
 	{
 		edit->set_display_layer_frame(
 			edit->info->display_layer_start + 1,
 			edit->info->display_frame_start);
 	}
 	},
-	{ L"上へ1ページスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"上へ1ページスクロール"), [](EDIT_SECTION* edit)
 	{
 		edit->set_display_layer_frame(
 			edit->info->display_layer_start - edit->info->display_layer_num,
 			edit->info->display_frame_start);
 	}
 	},
-	{ L"下へ1ページスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"下へ1ページスクロール"), [](EDIT_SECTION* edit)
 	{
 		edit->set_display_layer_frame(
 			edit->info->display_layer_start + edit->info->display_layer_num,
 			edit->info->display_frame_start);
 	}
 	},
-	{ L"最上端へスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"最上端へスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_vert_to_top_bottom(edit, true);
 	}
 	},
-	{ L"最下端へスクロール", [](EDIT_SECTION* edit)
+	{ sub(L"最下端へスクロール"), [](EDIT_SECTION* edit)
 	{
 		scroll_vert_to_top_bottom(edit, false);
 	}
 	},
-	{ L"選択レイヤーへスクロール", &scroll_vert_to_selected },
+	{ sub(L"選択レイヤーへスクロール"), &scroll_vert_to_selected },
 
-	{ L"上のオブジェクトを選択", [](EDIT_SECTION* edit)
+	{ sub(L"上のオブジェクトを選択"), [](EDIT_SECTION* edit)
 	{
 		focus_left_right_object(edit, false);
 	}
 	},
-	{ L"下のオブジェクトを選択", [](EDIT_SECTION* edit)
+	{ sub(L"下のオブジェクトを選択"), [](EDIT_SECTION* edit)
 	{
 		focus_left_right_object(edit, true);
 	}
 	},
-	{ L"オブジェクトの選択を解除", [](EDIT_SECTION* edit)
+	{ sub(L"オブジェクトの選択を解除"), [](EDIT_SECTION* edit)
 	{
 		edit->set_focus_object(nullptr);
 	}
 	},
 
-	{ L"上のレイヤーを選択", [](EDIT_SECTION* edit)
+	{ sub(L"上のレイヤーを選択"), [](EDIT_SECTION* edit)
 	{
 		edit->set_cursor_layer_frame(edit->info->layer - 1, edit->info->frame);
 	}
 	},
-	{ L"下のレイヤーを選択", [](EDIT_SECTION* edit)
+	{ sub(L"下のレイヤーを選択"), [](EDIT_SECTION* edit)
 	{
 		edit->set_cursor_layer_frame(edit->info->layer + 1, edit->info->frame);
 	}
 	},
 
-	{ L"左の小節線へ移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"左の小節線へ移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		move_to_bpm_grid(edit, 1, 1, true, false);
 	}
 	},
-	{ L"右の小節線へ移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"右の小節線へ移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		move_to_bpm_grid(edit, 1, 1, true, true);
 	}
 	},
-	{ L"左の拍数線へ移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"左の拍数線へ移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		move_to_bpm_grid(edit, 1, 1, false, false);
 	}
 	},
-	{ L"右の拍数線へ移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"右の拍数線へ移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		move_to_bpm_grid(edit, 1, 1, false, true);
 	}
 	},
-	{ L"左に1/N拍移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"左に1/N拍移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		move_to_bpm_grid(edit, settings.search.bpm_grid_div, 1, false, false);
 	}
 	},
-	{ L"右に1/N拍移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"右に1/N拍移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		move_to_bpm_grid(edit, settings.search.bpm_grid_div, 1, false, true);
 	}
 	},
-	{ L"左にグリッド基準線を移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"左にグリッド基準線を移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		shift_bpm_grid_offset(edit, -1);
 	}
 	},
-	{ L"右にグリッド基準線を移動(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"右にグリッド基準線を移動(BPM)"), [](EDIT_SECTION* edit)
 	{
 		shift_bpm_grid_offset(edit, +1);
 	}
 	},
-	{ L"グリッド基準線を現在フレームに(BPM)", [](EDIT_SECTION* edit)
+	{ sub(L"グリッド基準線を現在フレームに(BPM)"), [](EDIT_SECTION* edit)
 	{
 		Timeline_calc const tl_calc{
 			edit->info->rate,
@@ -1551,64 +1532,65 @@ constexpr struct {
 		edit->set_grid_bpm_list(bpm_list.data(), static_cast<int>(bpm_list.size()), sizeof(BPM_INFO));
 	}
 	},
-	{ L"最寄りの小節線を現在フレームに(BPM)", &shift_bpm_grid_nearest_measure_to_cursor },
+	{ sub(L"最寄りの小節線を現在フレームに(BPM)"), &shift_bpm_grid_nearest_measure_to_cursor },
 
 	// object moving menu items.
-	{ L"左に選択オブジェクトを詰める", [](EDIT_SECTION* edit)
+	{ sub(L"左に選択オブジェクトを詰める"), [](EDIT_SECTION* edit)
 	{
 		move_selected_objects(edit, Direction::Left);
 	}
 	},
-	{ L"右に選択オブジェクトを詰める", [](EDIT_SECTION* edit)
+	{ sub(L"右に選択オブジェクトを詰める"), [](EDIT_SECTION* edit)
 	{
 		move_selected_objects(edit, Direction::Right);
 	}
 	},
-	{ L"上に選択オブジェクトを移動", [](EDIT_SECTION* edit)
+	{ sub(L"上に選択オブジェクトを移動"), [](EDIT_SECTION* edit)
 	{
 		move_selected_objects(edit, Direction::Up);
 	}
 	},
-	{ L"下に選択オブジェクトを移動", [](EDIT_SECTION* edit)
+	{ sub(L"下に選択オブジェクトを移動"), [](EDIT_SECTION* edit)
 	{
 		move_selected_objects(edit, Direction::Down);
 	}
 	},
 
 	// object stretching menu items.
-	{ L"選択オブジェクトの始点を伸ばす", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトの始点を伸ばす"), [](EDIT_SECTION* edit)
 	{
 		stretch_selected_objects(edit, false);
 	}
 	},
-	{ L"選択オブジェクトの終点を伸ばす", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトの終点を伸ばす"), [](EDIT_SECTION* edit)
 	{
 		stretch_selected_objects(edit, true);
 	}
 	},
-	{ L"選択オブジェクトの始点を現在フレームに伸ばす", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトの始点を現在フレームに伸ばす"), [](EDIT_SECTION* edit)
 	{
 		stretch_selected_objects(edit, false, edit->info->frame);
 	}
 	},
-	{ L"選択オブジェクトの終点を現在フレームに伸ばす", [](EDIT_SECTION* edit)
+	{ sub(L"選択オブジェクトの終点を現在フレームに伸ばす"), [](EDIT_SECTION* edit)
 	{
 		stretch_selected_objects(edit, true, edit->info->frame);
 	}
 	},
 
 	// object duplication menu items.
-	{ L"オブジェクトを右へ複製", &duplicate_object_to_right },
+	{ sub(L"オブジェクトを右へ複製"), &duplicate_object_to_right },
 
 	// layer operations menu items.
-	{ L"選択オブジェクトのレイヤーを表示/非表示", &toggle_layer_enable },
+	{ sub(L"選択オブジェクトのレイヤーを表示/非表示"), &toggle_layer_enable },
 
 	// anonymous mark shortcut.
-	{ L"無名マークを追加/削除", &toggle_unnamed_mark },
+	{ sub(L"無名マークを追加/削除"), &toggle_unnamed_mark },
 
 	// cursor undo menu items.
-	{ L"カーソル位置を元に戻す", &cursor_undo::undo },
-	{ L"カーソル位置をやり直す", &cursor_undo::redo },
+	{ sub(L"カーソル位置を元に戻す"), &cursor_undo::undo },
+	{ sub(L"カーソル位置をやり直す"), &cursor_undo::redo },
+#undef sub
 },
 obj_menu_items[] = {
 	// object moving menu items.
@@ -1651,7 +1633,6 @@ obj_menu_items[] = {
 	// layer operations menu items.
 	{ L"選択オブジェクトのレイヤーを表示/非表示", &toggle_layer_enable },
 };
-#undef NAME
 
 
 ////////////////////////////////
@@ -1742,11 +1723,10 @@ extern "C" __declspec(dllexport) void RegisterPlugin(HOST_APP_TABLE* host)
 	host->register_window_client(PLUGIN_NAME, tl_walkaround2::plugin_window.hwnd());
 
 	// register menu items.
-	std::wstring const plugin_name = translate(PLUGIN_NAME, L"Menu");
 	for (auto const& item : edit_menu_items)
-		host->register_edit_menu(wstr_pool(plugin_name + L"\\" + translate(item.name)), item.callback);
+		host->register_edit_menu(item.name, item.callback);
 	for (auto const& item : obj_menu_items)
-		host->register_object_menu(wstr_pool(translate(item.name)), item.callback);
+		host->register_object_menu(item.name, item.callback);
 
 	// register event callbacks.
 	host->register_project_load_handler(&on_load_project);
