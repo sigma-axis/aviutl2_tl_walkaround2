@@ -628,6 +628,7 @@ LRESULT CALLBACK Context::subclass_proc(HWND hwnd, UINT message, WPARAM wparam, 
 		}
 		break;
 		}
+		break;
 	}
 	case WM_SETFOCUS:
 	{
