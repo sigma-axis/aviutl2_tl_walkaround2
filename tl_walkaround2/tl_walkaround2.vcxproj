@@ -76,12 +76,14 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Commands.cpp" />
     <ClCompile Include="logging.cpp" />
     <ClCompile Include="Settings.cpp" />
     <ClCompile Include="Setting_Dlg.cpp" />
     <ClCompile Include="tl_walkaround2.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Commands.hpp" />
     <ClInclude Include="logging.hpp" />
     <ClInclude Include="Settings.hpp" />
     <ClInclude Include="Setting_Dlg.hpp" />
