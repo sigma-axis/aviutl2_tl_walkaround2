@@ -36,7 +36,7 @@ namespace tl_walkaround2::Commands
 	};
 
 	extern const std::span<const command> edit_menu_items, obj_menu_items;
-	void follow_focus(bool layer, bool scroll);
+	void follow_focus(bool layer, bool scroll_time, bool scroll_layer);
 
 	namespace cursor_undo
 	{

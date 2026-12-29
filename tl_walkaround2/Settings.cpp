@@ -108,7 +108,8 @@ void Settings::load()
 	read_double(stretch, length);
 
 	read_bool(navigation, layer_follows_focus);
-	read_bool(navigation, scroll_follows_focus);
+	read_bool(navigation, scroll_h_follows_focus);
+	read_bool(navigation, scroll_v_follows_focus);
 
 	read_int(cursor_undo, queue_size);
 	read_double(cursor_undo, polling_cooltime);
@@ -140,7 +141,8 @@ void Settings::save() const
 	write_val(stretch, length, , L"%.3f");
 
 	write_bool(navigation, layer_follows_focus);
-	write_bool(navigation, scroll_follows_focus);
+	write_bool(navigation, scroll_h_follows_focus);
+	write_bool(navigation, scroll_v_follows_focus);
 
 	// even though cursor_undo can't change during runtime, save it
 	// so missing .ini file will be fully generated.

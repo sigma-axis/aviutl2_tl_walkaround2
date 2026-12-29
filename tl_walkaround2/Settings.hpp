@@ -54,7 +54,8 @@ namespace tl_walkaround2
 
 		struct {
 			decl_prop(bool, layer_follows_focus, false);
-			decl_prop(bool, scroll_follows_focus, false);
+			decl_prop(bool, scroll_h_follows_focus, false);
+			decl_prop(bool, scroll_v_follows_focus, false);
 
 			constexpr static std::wstring_view section = L"navigation";
 		} navigation;

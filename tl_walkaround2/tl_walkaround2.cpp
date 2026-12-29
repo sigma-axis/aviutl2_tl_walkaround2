@@ -159,7 +159,10 @@ extern "C" __declspec(dllexport) void RegisterPlugin(HOST_APP_TABLE* host)
 		Commands::cursor_undo::on_update_object();
 	});
 	host->register_event_listener(EVENT_TYPE::CHANGE_FOCUS_OBJECT, nullptr, [](void* param) static {
-		Commands::follow_focus(settings.navigation.layer_follows_focus, settings.navigation.scroll_follows_focus);
+		Commands::follow_focus(
+			settings.navigation.layer_follows_focus,
+			settings.navigation.scroll_h_follows_focus,
+			settings.navigation.scroll_v_follows_focus);
 	});
 	host->register_event_listener(EVENT_TYPE::RELOAD_LANGUAGE, nullptr, [](void* param) static {
 		plugin_window.language_changed();

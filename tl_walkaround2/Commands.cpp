@@ -116,8 +116,8 @@ std::vector<std::pair<OBJECT_HANDLE, OBJECT_LAYER_FRAME>> get_selected_objects(E
 	return ret;
 }
 
-// returns the tuple: [layer, frame, do_move].
-std::tuple<int, int, bool> calc_scroll_pos(EDIT_INFO const& curr_info, OBJECT_LAYER_FRAME const& pos)
+// returns the tuple: [layer, frame, do_move_layer, do_move_frame].
+std::tuple<int, int, bool, bool> calc_scroll_pos(EDIT_INFO const& curr_info, OBJECT_LAYER_FRAME const& pos)
 {
 	// calculates the scroll destination so the specified position will be in view.
 	int layer = curr_info.display_layer_start, frame = curr_info.display_frame_start;
@@ -134,8 +134,9 @@ std::tuple<int, int, bool> calc_scroll_pos(EDIT_INFO const& curr_info, OBJECT_LA
 		frame = std::max(pos.start - (curr_info.display_frame_num >> 1), 0);
 
 	return { layer, frame,
-		layer != curr_info.display_layer_start ||
-		frame != curr_info.display_frame_start };
+		layer != curr_info.display_layer_start,
+		frame != curr_info.display_frame_start,
+	};
 }
 
 //////////////////////////////
@@ -911,7 +912,8 @@ void move_selected_objects(EDIT_SECTION* edit, Direction dir)
 	}
 
 	// change the selected layer or adjust the scroll if focused object moved.
-	if (settings.navigation.layer_follows_focus || settings.navigation.scroll_follows_focus) {
+	if (settings.navigation.layer_follows_focus ||
+		settings.navigation.scroll_h_follows_focus || settings.navigation.scroll_v_follows_focus) {
 		auto const focused = edit->get_focus_object();
 		if (std::find_if(targets.begin(), targets.end(), [focused](auto pair) { return pair.first == focused; })
 			!= targets.end()) {
@@ -920,9 +922,17 @@ void move_selected_objects(EDIT_SECTION* edit, Direction dir)
 				if (pos.layer != edit->info->layer)
 					edit->set_cursor_layer_frame(pos.layer, edit->info->frame);
 			}
-			if (settings.navigation.scroll_follows_focus) {
-				auto const [layer, frame, do_move] = calc_scroll_pos(*edit->info, pos);
-				if (do_move) {
+			if (settings.navigation.scroll_h_follows_focus || settings.navigation.scroll_v_follows_focus) {
+				auto [layer, frame, do_move_layer, do_move_frame] = calc_scroll_pos(*edit->info, pos);
+				if (!settings.navigation.scroll_h_follows_focus) {
+					frame = edit->info->display_frame_start;
+					do_move_frame = false;
+				}
+				if (!settings.navigation.scroll_v_follows_focus) {
+					layer = edit->info->display_layer_start;
+					do_move_layer = false;
+				}
+				if (do_move_layer || do_move_frame) {
 					// scroll in a different edit_section, otherwise infinite loop.
 					tl_walkaround2::plugin_window.post_callback([](auto layer_frame) {
 						edit_handle->call_edit_section_param(&layer_frame, [](void* param, EDIT_SECTION* edit) {
@@ -1483,9 +1493,9 @@ const std::span<const tl_walkaround2::Commands::command>
 	tl_walkaround2::Commands::edit_menu_items{ edit_menu_items_arr },
 	tl_walkaround2::Commands::obj_menu_items {obj_menu_items_arr };
 
-void tl_walkaround2::Commands::follow_focus(bool layer, bool scroll)
+void tl_walkaround2::Commands::follow_focus(bool layer, bool scroll_time, bool scroll_layer)
 {
-	if (!layer && !scroll) return;
+	if (!layer && !scroll_time && !scroll_layer) return;
 
 	// as changing the selected layer causes an extra rendering, suppress it if possible.
 	// retrieve the current state.
@@ -1506,14 +1516,23 @@ void tl_walkaround2::Commands::follow_focus(bool layer, bool scroll)
 
 	// check if edit_section is required.
 	int select_layer = curr_info.layer;
-	std::tuple<int, int, bool> scroll_pos{ curr_info.display_layer_start, curr_info.display_frame_start, false };
+	std::tuple<int, int, bool, bool> scroll_pos{ curr_info.display_layer_start, curr_info.display_frame_start, false, false };
 	if (layer) {
 		// selected layer.
 		if (curr_info.layer != target.layer) select_layer = target.layer;
 	}
-	if (scroll)
+	if (scroll_time || scroll_layer) {
 		scroll_pos = calc_scroll_pos(curr_info, target);
-	if (select_layer == curr_info.layer && !std::get<2>(scroll_pos)) return;
+		if (!scroll_time) {
+			std::get<1>(scroll_pos) = curr_info.display_frame_start;
+			std::get<3>(scroll_pos) = false;
+		}
+		if (!scroll_layer) {
+			std::get<0>(scroll_pos) = curr_info.display_layer_start;
+			std::get<2>(scroll_pos) = false;
+		}
+	}
+	if (select_layer == curr_info.layer && !std::get<2>(scroll_pos) && !std::get<3>(scroll_pos)) return;
 
 	// cannot skip the edit_section.
 	// as call_edit_section() cannot be called within this callback, post a window message callback to call it.
@@ -1530,7 +1549,7 @@ void tl_walkaround2::Commands::follow_focus(bool layer, bool scroll)
 			auto const& ptr = reinterpret_cast<data*>(pointer);
 			if (ptr->select_layer != edit->info->layer)
 				edit->set_cursor_layer_frame(ptr->select_layer, edit->info->frame);
-			if (std::get<2>(ptr->scroll_pos))
+			if (std::get<2>(ptr->scroll_pos) || std::get<3>(ptr->scroll_pos))
 				edit->set_display_layer_frame(std::get<0>(ptr->scroll_pos), std::get<1>(ptr->scroll_pos));
 		});
 	}, reinterpret_cast<uintptr_t>(data_ptr.release()));

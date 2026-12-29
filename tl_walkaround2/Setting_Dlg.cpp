@@ -93,7 +93,9 @@ struct ctrl_id {
 		stretch_length_edit,
 		stretch_unit_combo,
 		layer_focus_check,
-		scroll_focus_check,
+		scroll_focus_label,
+		scroll_h_focus_check,
+		scroll_v_focus_check,
 	};
 };
 
@@ -124,7 +126,11 @@ struct Context {
 		HWND label = nullptr, edit = nullptr, combo = nullptr;
 	} stretch;
 	HWND layer_focus = nullptr;
-	HWND scroll_focus = nullptr;
+	struct {
+		HWND label = nullptr;
+		HWND horizontal = nullptr;
+		HWND vertical = nullptr;
+	} scroll_focus;
 	HFONT gui_font = nullptr;
 	int label_width = 0;
 	int content_height = 0;
@@ -240,15 +246,24 @@ void Context::create_controls()
 		0, WC_BUTTONW, translate(L"オブジェクト選択時にレイヤーも選択").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 		0, 0, 0, 0, root, id(ctrl_id::layer_focus_check), hinst, nullptr);
-	scroll_focus = ::CreateWindowExW(
-		0, WC_BUTTONW, translate(L"オブジェクト選択時にスクロール追従").c_str(),
+	scroll_focus.label = ::CreateWindowExW(
+		0, WC_STATICW, translate(L"オブジェクト選択時にスクロール追従:").c_str(),
+		WS_CHILD | WS_VISIBLE | SS_SIMPLE,
+		0, 0, 0, 0, root, id(ctrl_id::scroll_focus_label), hinst, nullptr);
+	scroll_focus.horizontal = ::CreateWindowExW(
+		0, WC_BUTTONW, translate(L"時間方向").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-		0, 0, 0, 0, root, id(ctrl_id::scroll_focus_check), hinst, nullptr);
+		0, 0, 0, 0, root, id(ctrl_id::scroll_h_focus_check), hinst, nullptr);
+	scroll_focus.vertical = ::CreateWindowExW(
+		0, WC_BUTTONW, translate(L"レイヤー方向").c_str(),
+		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+		0, 0, 0, 0, root, id(ctrl_id::scroll_v_focus_check), hinst, nullptr);
 
 	for (HWND control : { page_rate.label, page_rate.edit, page_rate.slider,
 		bpm_div.label, bpm_div.edit, bpm_div.spin,
 		ignore_layers.label, ignore_layers.combo, suppress_shift, focus_follows,
-		stretch.label, stretch.edit, stretch.combo, layer_focus, scroll_focus }) {
+		stretch.label, stretch.edit, stretch.combo, layer_focus,
+		scroll_focus.label, scroll_focus.horizontal, scroll_focus.vertical }) {
 		if (control == nullptr) {
 			::DeleteObject(gui_font);
 			gui_font = nullptr;
@@ -272,10 +287,10 @@ void Context::create_controls()
 			reinterpret_cast<LPARAM>(translate(value).c_str()));
 
 	// Subclass keyboard controls so Tab/Shift+Tab and Enter behave consistently.
-	std::array<HWND, 10> controls{
+	std::array<HWND, 11> controls{
 		page_rate.edit, page_rate.slider, bpm_div.edit, ignore_layers.combo,
 		suppress_shift, focus_follows, stretch.edit, stretch.combo,
-		layer_focus, scroll_focus
+		layer_focus, scroll_focus.horizontal, scroll_focus.vertical
 	};
 	for (size_t i = 0; i < controls.size(); ++i)
 		::SetWindowSubclass(controls[i], subclass_proc,
@@ -295,8 +310,12 @@ void Context::create_controls()
 		src->settings()->search.focus_follows ? BST_CHECKED : BST_UNCHECKED, 0);
 	::SendMessageW(layer_focus, BM_SETCHECK,
 		src->settings()->navigation.layer_follows_focus ? BST_CHECKED : BST_UNCHECKED, 0);
-	::SendMessageW(scroll_focus, BM_SETCHECK,
-		src->settings()->navigation.scroll_follows_focus ? BST_CHECKED : BST_UNCHECKED, 0);
+	::SendMessageW(scroll_focus.horizontal, BM_SETCHECK,
+		src->settings()->navigation.scroll_h_follows_focus
+			? BST_CHECKED : BST_UNCHECKED, 0);
+	::SendMessageW(scroll_focus.vertical, BM_SETCHECK,
+		src->settings()->navigation.scroll_v_follows_focus
+			? BST_CHECKED : BST_UNCHECKED, 0);
 
 	// Perform the initial synchronization after all controls exist.
 	is_initialized = true;
@@ -314,8 +333,8 @@ void Context::destroy_controls()
 		&bpm_div.label, &bpm_div.edit, &bpm_div.spin,
 		&ignore_layers.label, &ignore_layers.combo,
 		&suppress_shift, &focus_follows,
-		&stretch.label, &stretch.edit, &stretch.combo,
-		&layer_focus, &scroll_focus
+		&stretch.label, &stretch.edit, &stretch.combo, &layer_focus,
+		&scroll_focus.label, &scroll_focus.horizontal, &scroll_focus.vertical
 		}) {
 		if (*control != nullptr) {
 			::DestroyWindow(*control);
@@ -386,7 +405,7 @@ void Context::update_layout(int width, int height, int dpi)
 
 	for (HWND control : { suppress_shift, focus_follows }) {
 		place(control, std::max(0, content_width - 2 * margin_h),
-			edit_height, x, y);
+			edit_height, x, y + border);
 		y += row_height;
 	}
 
@@ -397,11 +416,20 @@ void Context::update_layout(int width, int height, int dpi)
 		x + label_width + 2 * margin_h + edit_width, y);
 	y += row_height;
 
-	for (HWND control : { layer_focus, scroll_focus }) {
-		place(control, std::max(0, content_width - 2 * margin_h),
-			edit_height, x, y);
-		y += row_height;
+	place(layer_focus, std::max(0, content_width - 2 * margin_h),
+		edit_height, x, y + border);
+	y += row_height;
+
+	place(scroll_focus.label, std::max(0, content_width - 2 * margin_h),
+		edit_height, x, y + border);
+	int const indent = scale_by_dpi(18, dpi);
+	for (HWND control : { scroll_focus.horizontal, scroll_focus.vertical }) {
+		y += edit_height;
+		place(control, std::max(0, content_width - indent - 2 * margin_h),
+			edit_height, x + indent, y + border);
 	}
+	y += row_height;
+
 	// Update the virtual content size and scrollbar state.
 	content_height = y + margin_v;
 	::ShowScrollBar(src->hwnd(), SB_VERT, content_height > height);
@@ -429,7 +457,8 @@ std::vector<HWND> Context::focusable_controls() const
 		stretch.edit,
 		stretch.combo,
 		layer_focus,
-		scroll_focus,
+		scroll_focus.horizontal,
+		scroll_focus.vertical,
 	};
 }
 
@@ -497,7 +526,10 @@ void Context::sync_checks() const
 	s->search.suppress_shift = ::SendMessageW(suppress_shift, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	s->search.focus_follows = ::SendMessageW(focus_follows, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	s->navigation.layer_follows_focus = ::SendMessageW(layer_focus, BM_GETCHECK, 0, 0) == BST_CHECKED;
-	s->navigation.scroll_follows_focus = ::SendMessageW(scroll_focus, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	s->navigation.scroll_h_follows_focus =
+		::SendMessageW(scroll_focus.horizontal, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	s->navigation.scroll_v_follows_focus =
+		::SendMessageW(scroll_focus.vertical, BM_GETCHECK, 0, 0) == BST_CHECKED;
 }
 
 void Context::sync_stretch(bool from_combo, bool reset)
@@ -743,7 +775,8 @@ LRESULT Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 		case ctrl_id::suppress_shift_check:
 		case ctrl_id::focus_follows_check:
 		case ctrl_id::layer_focus_check:
-		case ctrl_id::scroll_focus_check:
+		case ctrl_id::scroll_h_focus_check:
+		case ctrl_id::scroll_v_focus_check:
 		{
 			if (HIWORD(wparam) == BN_CLICKED) {
 				sync_checks();
