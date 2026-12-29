@@ -23,7 +23,7 @@
 
   http://spring-fragrance.mints.ne.jp/aviutl
 
-  - `v2.1.13` で動作確認済み．
+  - `v2.1.24` で動作確認済み．
 
 - Visual C++ 再頒布可能パッケージ (v14 の x64 版が必要)
 
@@ -39,13 +39,13 @@
 
 メインメニューの「表示」にも「TLショトカ移動2」が追加されています．表示されるウィンドウで，一部のコマンドの挙動を調整できます．
 
-### For non-Japanese speaking users
+### For non-Japanese speaking users of AviUtl ExEdit2
 
-You may be able to find language translation file for this script / plugin from [this repository](https://github.com/sigma-axis/aviutl2_translations_sigma-axis).
+You may be able to find a language translation file for this script in [this repository](https://github.com/sigma-axis/aviutl2_translations_sigma-axis).
 
-Translation files enable names, parameters and commands of the scripts / plugins to be displayed in other languages.
+Translation files enable the names and parameters of the scripts / filters to be displayed in other languages.
 
-Although, usage documentations for this script / plugin in languages other than Japanese are not available now.
+However, usage documentation for this script in languages other than Japanese is not currently available.
 
 ##  各種コマンド
 
@@ -299,7 +299,7 @@ BPM グリッドの基準線を移動して，現在選択フレームに最も�
 
 レイヤー操作のコマンドです．
 
-選択オブジェクト (複数選択オブジェクトか，現在オブジェクト設定に表示されているオブジェクト) のあるレイヤーを，一律に非表示に切り替えます．既に全て非表示の場合は，表示状態します．
+選択オブジェクト (複数選択オブジェクトか，現在オブジェクト設定に表示されているオブジェクト) のあるレイヤーを，一律に非表示に切り替えます．既に全て非表示の場合は，表示状態にします．
 
 ### 無名マークを追加/削除
 
@@ -353,7 +353,7 @@ BPM グリッドの基準線を移動して，現在選択フレームに最も�
 
 1.  なし
 
-    全レイヤーを無視しません．
+    どのレイヤーも無視しません．
 
 1.  非表示
 
@@ -372,7 +372,7 @@ BPM グリッドの基準線を移動して，現在選択フレームに最も�
 
 ### 範囲選択を抑制
 
-このプラグインのコマンドを Shift キーを含むショートカットキーに割り当てて実行したとき，通常なら AviUtl2 の仕様上フレームの範囲選択が起こります．このチェックを ON にしていると，この範囲選択がこのプラグインのコマンドに限っては起こらなくなります．
+このプラグインのコマンドを Shift キーを含むショートカットキーに割り当てて実行したとき，通常は AviUtl2 の仕様上，フレームの範囲選択が起こります．このチェックを ON にすると，このプラグインのコマンド実行時に限り，範囲選択が行われなくなります．
 
 初期値は OFF.
 
@@ -444,7 +444,7 @@ queue_size=256
 
 1.  「オブジェクト選択時にレイヤーも選択」が ON の状態で選択オブジェクトを変更すると，通常よりも 1 回多くプレビュー画面の更新が発生します．重いシーンでの編集時には注意してください．
 
-1.  「オブジェクト選択時にレイヤーも選択」と「オブジェクト選択時にスクロール追従」は，オブジェクトのクリック時には動作しなくなりました (AviUtl2 v2.1.13 からの挙動). 前者に関しては，代わりに AviUtl2 のタイムラインのオプションにある「オブジェクトクリック時にレイヤーを選択」を利用してください．
+1.  「オブジェクト選択時にレイヤーも選択」と「オブジェクト選択時にスクロール追従」は，オブジェクトのクリック時には動作しなくなりました (AviUtl2 v2.1.13 からの挙動). 前者については，代わりに AviUtl2 のタイムラインのオプションにある「オブジェクトクリック時にレイヤーを選択」を利用してください．
 
 ##  次の改版予定
 
