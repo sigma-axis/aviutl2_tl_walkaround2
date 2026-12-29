@@ -16,7 +16,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #include <cmath>
 #include <limits>
 #include <bit>
-#include <concepts>
 #include <memory>
 #include <vector>
 #include <array>
@@ -25,7 +24,6 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #include <tuple>
 #include <string>
 #include <ranges>
-#include <cassert>
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
