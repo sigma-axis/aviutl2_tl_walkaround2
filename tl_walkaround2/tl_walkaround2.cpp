@@ -12,26 +12,12 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 
 #include <cstdint>
 #include <algorithm>
-#include <utility>
-#include <cmath>
-#include <limits>
 #include <bit>
-#include <concepts>
-#include <memory>
-#include <vector>
-#include <set>
-#include <map>
-#include <tuple>
 #include <string>
-#include <string_view>
-#include <ranges>
-#include <cassert>
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
-#include <CommCtrl.h>
-#pragma comment(lib, "comctl32")
 
 #include "plugin2.h"
 #include "config2.h"

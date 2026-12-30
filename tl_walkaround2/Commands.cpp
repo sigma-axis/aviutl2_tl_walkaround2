@@ -37,6 +37,7 @@ namespace logging = AviUtl2::logging;
 
 #include "Settings.hpp"
 #include "Setting_Dlg.hpp"
+#include "Jump_Dlg.hpp"
 #include "tl_walkaround2.hpp"
 #include "Commands.hpp"
 using namespace tl_walkaround2;
@@ -1439,6 +1440,22 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 	// cursor undo menu items.
 	{ sub(L"カーソル位置を元に戻す"), &tl_walkaround2::Commands::cursor_undo::undo },
 	{ sub(L"カーソル位置をやり直す"), &tl_walkaround2::Commands::cursor_undo::redo },
+
+	{ sub(L"指定位置に移動"), [](void*) {
+		auto info = get_edit_info();
+		auto result = Jump_Dlg::show(edit_handle->get_host_app_window(), &info, {
+			.kind = Jump_Dlg::time_kind::second, // TODO: load this from settings.
+			.frame = info.frame,
+			.confirmed = false
+		});
+		if (result.confirmed) {
+			edit_handle->call_edit_section_param(&result.frame, [](void* p_frame, EDIT_SECTION* edit) static {
+				int const frame = *static_cast<int*>(p_frame);
+				edit->set_cursor_layer_frame(edit->info->layer, frame);
+			});
+			// *** = result.kind; // TODO: save this to settings.
+		}
+	} },
 #undef sub
 };
 constexpr tl_walkaround2::Commands::command obj_menu_items_arr[] = {
