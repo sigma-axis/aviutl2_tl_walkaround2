@@ -82,17 +82,23 @@ struct ctrl_id {
 		page_rate_label = 1001,
 		page_rate_edit,
 		page_rate_slider,
+
 		bpm_div_label,
 		bpm_div_edit,
 		bpm_div_spin,
+
 		ignore_layers_label,
 		ignore_layers_combo,
+
 		suppress_shift_check,
 		focus_follows_check,
+
 		stretch_label,
 		stretch_length_edit,
 		stretch_unit_combo,
+
 		layer_focus_check,
+
 		scroll_focus_label,
 		scroll_h_focus_check,
 		scroll_v_focus_check,
@@ -112,31 +118,34 @@ struct Context {
 
 	// handles for controls and other state variables.
 	struct {
-		HWND label = nullptr, edit = nullptr, slider = nullptr;
-	} page_rate;
-	struct {
-		HWND label = nullptr, edit = nullptr, spin = nullptr;
-	} bpm_div;
-	struct {
-		HWND label = nullptr, combo = nullptr;
-	} ignore_layers;
-	HWND suppress_shift = nullptr;
-	HWND focus_follows = nullptr;
-	struct {
-		HWND label = nullptr, edit = nullptr, combo = nullptr;
-	} stretch;
-	HWND layer_focus = nullptr;
-	struct {
-		HWND label = nullptr;
-		HWND horizontal = nullptr;
-		HWND vertical = nullptr;
-	} scroll_focus;
+		struct {
+			HWND label = nullptr, edit = nullptr, slider = nullptr;
+		} page_rate;
+		struct {
+			HWND label = nullptr, edit = nullptr, spin = nullptr;
+		} bpm_div;
+		struct {
+			HWND label = nullptr, combo = nullptr;
+		} ignore_layers;
+		HWND suppress_shift = nullptr;
+		HWND focus_follows = nullptr;
+		struct {
+			HWND label = nullptr, edit = nullptr, combo = nullptr;
+		} stretch;
+		HWND layer_focus = nullptr;
+		struct {
+			HWND label = nullptr, time = nullptr, layer = nullptr;
+		} scroll_focus;
+	} hwnd;
 	HFONT gui_font = nullptr;
-	int label_width = 0;
-	int content_height = 0;
+
+	struct {
+		int dpi = 0;
+		int label_width = 0, stretch_combo_width = 0;
+		int height = 0;
+	} layout;
+
 	int scroll_y = 0;
-	int margin_h = 0;
-	int margin_v = 0;
 
 	bool initialized() const { return gui_font != nullptr; }
 	void set_font(HWND hwnd) const
@@ -148,8 +157,8 @@ struct Context {
 	void sync_ignore_layers() const;
 	void sync_checks() const;
 	void sync_stretch(bool from_combo, bool reset);
-	static LRESULT CALLBACK subclass_proc(HWND hwnd, UINT message, WPARAM wparam,
-		LPARAM lparam, UINT_PTR id, DWORD_PTR data);
+	static LRESULT CALLBACK subclass_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+		UINT_PTR id, DWORD_PTR data);
 	std::vector<HWND> focusable_controls() const;
 
 	constexpr static wchar_t const* cxt_name = L"cxt";
@@ -182,88 +191,88 @@ void Context::create_controls()
 	if (gui_font == nullptr) return;
 
 	// Page-rate controls.
-	page_rate.label = ::CreateWindowExW(
+	hwnd.page_rate.label = ::CreateWindowExW(
 		0, WC_STATICW, translate(L"移動量(%):").c_str(),
 		WS_CHILD | WS_VISIBLE | SS_SIMPLE,
 		0, 0, 0, 0, root, id(ctrl_id::page_rate_label), hinst, nullptr);
-	page_rate.edit = ::CreateWindowExW(
+	hwnd.page_rate.edit = ::CreateWindowExW(
 		0, WC_EDITW, L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_RIGHT,
 		0, 0, 0, 0, root, id(ctrl_id::page_rate_edit), hinst, nullptr);
-	page_rate.slider = ::CreateWindowExW(
+	hwnd.page_rate.slider = ::CreateWindowExW(
 		0, TRACKBAR_CLASSW, nullptr,
 		WS_CHILD | WS_VISIBLE | TBS_AUTOTICKS | TBS_HORZ | TBS_BOTTOM,
 		0, 0, 0, 0, root, id(ctrl_id::page_rate_slider), hinst, nullptr);
 
 	// BPM-grid division controls.
-	bpm_div.label = ::CreateWindowExW(
+	hwnd.bpm_div.label = ::CreateWindowExW(
 		0, WC_STATICW, translate(L"BPM移動分母:").c_str(),
 		WS_CHILD | WS_VISIBLE | SS_SIMPLE,
 		0, 0, 0, 0, root, id(ctrl_id::bpm_div_label), hinst, nullptr);
-	bpm_div.edit = ::CreateWindowExW(
+	hwnd.bpm_div.edit = ::CreateWindowExW(
 		0, WC_EDITW, L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_RIGHT | ES_NUMBER,
 		0, 0, 0, 0, root, id(ctrl_id::bpm_div_edit), hinst, nullptr);
-	bpm_div.spin = ::CreateWindowExW(
+	hwnd.bpm_div.spin = ::CreateWindowExW(
 		0, UPDOWN_CLASSW, nullptr,
 		WS_VISIBLE | WS_CHILD | UDS_ALIGNRIGHT | UDS_AUTOBUDDY |
 		UDS_SETBUDDYINT | UDS_ARROWKEYS | UDS_NOTHOUSANDS,
 		0, 0, 0, 0, root, id(ctrl_id::bpm_div_spin), hinst, nullptr);
 
 	// Ignore-layer control.
-	ignore_layers.label = ::CreateWindowExW(
+	hwnd.ignore_layers.label = ::CreateWindowExW(
 		0, WC_STATICW, translate(L"レイヤー無視:").c_str(),
 		WS_CHILD | WS_VISIBLE | SS_SIMPLE,
 		0, 0, 0, 0, root, id(ctrl_id::ignore_layers_label), hinst, nullptr);
-	ignore_layers.combo = ::CreateWindowExW(
+	hwnd.ignore_layers.combo = ::CreateWindowExW(
 		0, WC_COMBOBOXW, L"",
 		WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
 		0, 0, 0, 0, root, id(ctrl_id::ignore_layers_combo), hinst, nullptr);
 
 	// Search behavior checkboxes.
-	suppress_shift = ::CreateWindowExW(
+	hwnd.suppress_shift = ::CreateWindowExW(
 		0, WC_BUTTONW, translate(L"範囲選択を抑制").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 		0, 0, 0, 0, root, id(ctrl_id::suppress_shift_check), hinst, nullptr);
-	focus_follows = ::CreateWindowExW(
+	hwnd.focus_follows = ::CreateWindowExW(
 		0, WC_BUTTONW, translate(L"選択オブジェクトの追従").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 		0, 0, 0, 0, root, id(ctrl_id::focus_follows_check), hinst, nullptr);
 
 	// Time-stretch controls.
-	stretch.label = ::CreateWindowExW(
+	hwnd.stretch.label = ::CreateWindowExW(
 		0, WC_STATICW, translate(L"長さの調整:").c_str(),
 		WS_CHILD | WS_VISIBLE | SS_SIMPLE,
 		0, 0, 0, 0, root, id(ctrl_id::stretch_label), hinst, nullptr);
-	stretch.edit = ::CreateWindowExW(
+	hwnd.stretch.edit = ::CreateWindowExW(
 		0, WC_EDITW, L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_RIGHT,
 		0, 0, 0, 0, root, id(ctrl_id::stretch_length_edit), hinst, nullptr);
-	stretch.combo = ::CreateWindowExW(
+	hwnd.stretch.combo = ::CreateWindowExW(
 		0, WC_COMBOBOXW, L"",
 		WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
 		0, 0, 0, 0, root, id(ctrl_id::stretch_unit_combo), hinst, nullptr);
 
 	// Navigation checkboxes.
-	layer_focus = ::CreateWindowExW(
+	hwnd.layer_focus = ::CreateWindowExW(
 		0, WC_BUTTONW, translate(L"オブジェクト選択時にレイヤーも選択").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 		0, 0, 0, 0, root, id(ctrl_id::layer_focus_check), hinst, nullptr);
-	scroll_focus.label = ::CreateWindowExW(
+	hwnd.scroll_focus.label = ::CreateWindowExW(
 		0, WC_STATICW, translate(L"オブジェクト選択時にスクロール追従:").c_str(),
 		WS_CHILD | WS_VISIBLE | SS_SIMPLE,
 		0, 0, 0, 0, root, id(ctrl_id::scroll_focus_label), hinst, nullptr);
-	scroll_focus.horizontal = ::CreateWindowExW(
+	hwnd.scroll_focus.time = ::CreateWindowExW(
 		0, WC_BUTTONW, translate(L"時間方向").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 		0, 0, 0, 0, root, id(ctrl_id::scroll_h_focus_check), hinst, nullptr);
-	scroll_focus.vertical = ::CreateWindowExW(
+	hwnd.scroll_focus.layer = ::CreateWindowExW(
 		0, WC_BUTTONW, translate(L"レイヤー方向").c_str(),
 		WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
 		0, 0, 0, 0, root, id(ctrl_id::scroll_v_focus_check), hinst, nullptr);
 
-	for (HWND control : { page_rate.label, page_rate.edit, page_rate.slider,
-		bpm_div.label, bpm_div.edit, bpm_div.spin,
-		ignore_layers.label, ignore_layers.combo, suppress_shift, focus_follows,
-		stretch.label, stretch.edit, stretch.combo, layer_focus,
-		scroll_focus.label, scroll_focus.horizontal, scroll_focus.vertical }) {
+	for (HWND control : { hwnd.page_rate.label, hwnd.page_rate.edit, hwnd.page_rate.slider,
+		hwnd.bpm_div.label, hwnd.bpm_div.edit, hwnd.bpm_div.spin,
+		hwnd.ignore_layers.label, hwnd.ignore_layers.combo, hwnd.suppress_shift, hwnd.focus_follows,
+		hwnd.stretch.label, hwnd.stretch.edit, hwnd.stretch.combo, hwnd.layer_focus,
+		hwnd.scroll_focus.label, hwnd.scroll_focus.time, hwnd.scroll_focus.layer }) {
 		if (control == nullptr) {
 			::DeleteObject(gui_font);
 			gui_font = nullptr;
@@ -273,47 +282,47 @@ void Context::create_controls()
 	}
 
 	// Set slider, spin-control, combo-box, and checkbox properties.
-	::SendMessageW(page_rate.slider, TBM_SETRANGE, TRUE,
+	::SendMessageW(hwnd.page_rate.slider, TBM_SETRANGE, TRUE,
 		MAKELPARAM(static_cast<int>(src->settings()->search.page_rate_min * 1000), 1000));
-	::SendMessageW(page_rate.slider, TBM_SETTICFREQ, 100, 0);
-	::SendMessageW(bpm_div.spin, UDM_SETRANGE32,
+	::SendMessageW(hwnd.page_rate.slider, TBM_SETTICFREQ, 100, 0);
+	::SendMessageW(hwnd.bpm_div.spin, UDM_SETRANGE32,
 		src->settings()->search.bpm_grid_div_min,
 		src->settings()->search.bpm_grid_div_max);
 	for (auto value : { L"なし", L"非表示", L"ロック", L"非表示とロック" })
-		::SendMessageW(ignore_layers.combo, CB_ADDSTRING, 0,
+		::SendMessageW(hwnd.ignore_layers.combo, CB_ADDSTRING, 0,
 			reinterpret_cast<LPARAM>(translate(value).c_str()));
 	for (auto value : { L"秒", L"フレーム" })
-		::SendMessageW(stretch.combo, CB_ADDSTRING, 0,
+		::SendMessageW(hwnd.stretch.combo, CB_ADDSTRING, 0,
 			reinterpret_cast<LPARAM>(translate(value).c_str()));
 
 	// Subclass keyboard controls so Tab/Shift+Tab and Enter behave consistently.
 	std::array<HWND, 11> controls{
-		page_rate.edit, page_rate.slider, bpm_div.edit, ignore_layers.combo,
-		suppress_shift, focus_follows, stretch.edit, stretch.combo,
-		layer_focus, scroll_focus.horizontal, scroll_focus.vertical
+		hwnd.page_rate.edit, hwnd.page_rate.slider, hwnd.bpm_div.edit, hwnd.ignore_layers.combo,
+		hwnd.suppress_shift, hwnd.focus_follows, hwnd.stretch.edit, hwnd.stretch.combo,
+		hwnd.layer_focus, hwnd.scroll_focus.time, hwnd.scroll_focus.layer
 	};
 	for (size_t i = 0; i < controls.size(); ++i)
 		::SetWindowSubclass(controls[i], subclass_proc,
 			reinterpret_cast<UINT_PTR>(this), reinterpret_cast<DWORD_PTR>(this));
 
 	// initialize the controls with the current settings.
-	::SendMessageW(page_rate.slider, TBM_SETPOS, TRUE,
+	::SendMessageW(hwnd.page_rate.slider, TBM_SETPOS, TRUE,
 		std::lround(src->settings()->search.page_rate * 1000));
-	::SendMessageW(bpm_div.spin, UDM_SETPOS32, 0, src->settings()->search.bpm_grid_div);
-	::SendMessageW(ignore_layers.combo, CB_SETCURSEL,
+	::SendMessageW(hwnd.bpm_div.spin, UDM_SETPOS32, 0, src->settings()->search.bpm_grid_div);
+	::SendMessageW(hwnd.ignore_layers.combo, CB_SETCURSEL,
 		static_cast<WPARAM>(src->settings()->search.ignore_layers), 0);
-	::SendMessageW(stretch.combo, CB_SETCURSEL,
+	::SendMessageW(hwnd.stretch.combo, CB_SETCURSEL,
 		static_cast<WPARAM>(src->settings()->stretch.unit), 0);
-	::SendMessageW(suppress_shift, BM_SETCHECK,
+	::SendMessageW(hwnd.suppress_shift, BM_SETCHECK,
 		src->settings()->search.suppress_shift ? BST_CHECKED : BST_UNCHECKED, 0);
-	::SendMessageW(focus_follows, BM_SETCHECK,
+	::SendMessageW(hwnd.focus_follows, BM_SETCHECK,
 		src->settings()->search.focus_follows ? BST_CHECKED : BST_UNCHECKED, 0);
-	::SendMessageW(layer_focus, BM_SETCHECK,
+	::SendMessageW(hwnd.layer_focus, BM_SETCHECK,
 		src->settings()->navigation.layer_follows_focus ? BST_CHECKED : BST_UNCHECKED, 0);
-	::SendMessageW(scroll_focus.horizontal, BM_SETCHECK,
+	::SendMessageW(hwnd.scroll_focus.time, BM_SETCHECK,
 		src->settings()->navigation.scroll_h_follows_focus
 			? BST_CHECKED : BST_UNCHECKED, 0);
-	::SendMessageW(scroll_focus.vertical, BM_SETCHECK,
+	::SendMessageW(hwnd.scroll_focus.layer, BM_SETCHECK,
 		src->settings()->navigation.scroll_v_follows_focus
 			? BST_CHECKED : BST_UNCHECKED, 0);
 
@@ -321,6 +330,9 @@ void Context::create_controls()
 	is_initialized = true;
 	sync_page_rate(true);
 	sync_stretch(false, true);
+
+	layout.label_width = layout.stretch_combo_width = 0;
+	layout.dpi = 0;
 }
 
 void Context::destroy_controls()
@@ -329,12 +341,13 @@ void Context::destroy_controls()
 
 	// Destroy the controls and release the font.
 	for (HWND* control : {
-		&page_rate.label, &page_rate.edit, &page_rate.slider,
-		&bpm_div.label, &bpm_div.edit, &bpm_div.spin,
-		&ignore_layers.label, &ignore_layers.combo,
-		&suppress_shift, &focus_follows,
-		&stretch.label, &stretch.edit, &stretch.combo, &layer_focus,
-		&scroll_focus.label, &scroll_focus.horizontal, &scroll_focus.vertical
+		&hwnd.page_rate.label, &hwnd.page_rate.edit, &hwnd.page_rate.slider,
+		&hwnd.bpm_div.label, &hwnd.bpm_div.edit, &hwnd.bpm_div.spin,
+		&hwnd.ignore_layers.label, &hwnd.ignore_layers.combo,
+		&hwnd.suppress_shift, &hwnd.focus_follows,
+		&hwnd.stretch.label, &hwnd.stretch.edit, &hwnd.stretch.combo,
+		&hwnd.layer_focus, &hwnd.scroll_focus.label,
+		&hwnd.scroll_focus.time, &hwnd.scroll_focus.layer
 		}) {
 		if (*control != nullptr) {
 			::DestroyWindow(*control);
@@ -345,6 +358,10 @@ void Context::destroy_controls()
 		::DeleteObject(gui_font);
 		gui_font = nullptr;
 	}
+
+	layout.label_width = layout.stretch_combo_width = 0;
+	layout.dpi = 0;
+
 	is_initialized = false;
 }
 
@@ -354,76 +371,111 @@ void Context::update_layout(int width, int height, int dpi)
 
 	// Layout coordinates are content coordinates;
 	// scroll_y is applied when placing each child control.
-	margin_h = scale_by_dpi(6, dpi);
-	margin_v = scale_by_dpi(6, dpi);
-	int const edit_height = ::GetSystemMetricsForDpi(SM_CYMENUSIZE, dpi);
-	int const row_height = std::max(scale_by_dpi(26, dpi), edit_height + 2 * ::GetSystemMetricsForDpi(SM_CYBORDER, dpi));
-	int const border = (row_height - edit_height) >> 1;
-	int const edit_width = scale_by_dpi(56, dpi);
-	HDC dc = ::GetDC(src->hwnd());
-	HGDIOBJ old = ::SelectObject(dc, gui_font);
-	label_width = 0;
-	for (HWND label : { page_rate.label, bpm_div.label,
-		ignore_layers.label, stretch.label }) {
-		wchar_t text[128];
-		::GetWindowTextW(label, text, std::size(text));
-		SIZE size{};
-		::GetTextExtentPoint32W(dc, text,
-			static_cast<int>(wcslen(text)), &size);
-		label_width = std::max<int>(label_width, size.cx);
+	int const margin_h = scale_by_dpi(6, dpi), margin_v = scale_by_dpi(6, dpi),
+		edit_height = ::GetSystemMetricsForDpi(SM_CYMENUSIZE, dpi),
+		row_height = std::max(scale_by_dpi(26, dpi),
+			edit_height + 2 * ::GetSystemMetricsForDpi(SM_CYBORDER, dpi)),
+		border = (row_height - edit_height) >> 1,
+		edit_width = scale_by_dpi(56, dpi);
+
+	if (layout.dpi != dpi) {
+		HDC dc = ::GetDC(src->hwnd());
+		HGDIOBJ old = ::SelectObject(dc, gui_font);
+		std::wstring text{};
+
+		// measure text width.
+		layout.label_width = 0;
+		for (HWND label : {
+			hwnd.page_rate.label,
+			hwnd.bpm_div.label,
+			hwnd.ignore_layers.label,
+			hwnd.stretch.label,
+		}) {
+			text.resize_and_overwrite(static_cast<size_t>(::GetWindowTextLengthW(label)),
+			[label](wchar_t* buf, size_t size) -> size_t {
+				return static_cast<size_t>(std::max<int>(
+					::GetWindowTextW(label, buf, static_cast<int>(size) + 1), 0));
+			});
+			SIZE size{};
+			::GetTextExtentPoint32W(dc, text.c_str(),
+				static_cast<int>(text.size()), &size);
+			layout.label_width = std::max<int>(layout.label_width, size.cx);
+		}
+
+		// measure combobox width.
+		layout.stretch_combo_width = 0;
+		for (int i = 0, N = static_cast<int>(::SendMessageW(hwnd.stretch.combo, CB_GETCOUNT, 0, 0)); i < N; ++i) {
+			int const L = static_cast<int>(::SendMessageW(
+				hwnd.stretch.combo, CB_GETLBTEXTLEN, static_cast<WPARAM>(i), 0));
+			if (L == CB_ERR) continue;
+			text.resize_and_overwrite(L, [&](wchar_t* buf, size_t size) -> size_t {
+				return std::max(static_cast<int>(::SendMessageW(hwnd.stretch.combo, CB_GETLBTEXT,
+					static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(buf))), 0);
+			});
+			if (text.empty()) continue;
+			SIZE size{};
+			::GetTextExtentPoint32W(dc, text.c_str(),
+				static_cast<int>(text.size()), &size);
+			layout.stretch_combo_width = std::max<int>(layout.stretch_combo_width, size.cx);
+		}
+		layout.stretch_combo_width += ::GetSystemMetricsForDpi(SM_CXVSCROLL, dpi)
+			+ scale_by_dpi(8, dpi);
+
+		::SelectObject(dc, old);
+		::ReleaseDC(src->hwnd(), dc);
+		layout.dpi = dpi;
 	}
-	::SelectObject(dc, old);
-	::ReleaseDC(src->hwnd(), dc);
+
 	int const content_width = std::max(
-		width, 2 * margin_h + label_width + margin_h + edit_width + margin_h);
+		width, 2 * margin_h + layout.label_width + margin_h + edit_width + margin_h);
 	int x = margin_h, y = margin_v;
 	auto place = [&](HWND control, int w, int h, int left, int top) {
 		::SetWindowPos(control, nullptr, left, top - scroll_y, w, h,
 			SWP_NOZORDER | SWP_NOACTIVATE);
 	};
-	place(page_rate.label, label_width, edit_height, x, y + border);
-	place(page_rate.edit, edit_width, edit_height,
-		x + label_width + margin_h, y);
-	place(page_rate.slider,
-		std::max(0, content_width - x - label_width - edit_width - 2 * margin_h),
+	place(hwnd.page_rate.label, layout.label_width, edit_height, x, y + border);
+	place(hwnd.page_rate.edit, edit_width, edit_height,
+		x + layout.label_width + margin_h, y);
+	place(hwnd.page_rate.slider,
+		std::max(0, content_width - x - layout.label_width - edit_width - 2 * margin_h),
 		scale_by_dpi(32, dpi),
-		x + label_width + edit_width + 2 * margin_h, y - margin_v / 2);
+		x + layout.label_width + edit_width + 2 * margin_h, y - margin_v / 2);
 	y += row_height;
 
-	place(bpm_div.label, label_width, edit_height, x, y + border);
-	place(bpm_div.edit, edit_width - edit_height, edit_height,
-		x + label_width + margin_h, y);
-	place(bpm_div.spin, edit_height, edit_height,
-		x + label_width + margin_h + edit_width - edit_height, y);
+	place(hwnd.bpm_div.label, layout.label_width, edit_height, x, y + border);
+	place(hwnd.bpm_div.edit, edit_width - edit_height, edit_height,
+		x + layout.label_width + margin_h, y);
+	place(hwnd.bpm_div.spin, edit_height, edit_height,
+		x + layout.label_width + margin_h + edit_width - edit_height, y);
 	y += row_height;
 
-	place(ignore_layers.label, label_width, edit_height, x, y + border);
-	place(ignore_layers.combo,
-		std::max(0, content_width - x - label_width - 2 * margin_h),
-		edit_height, x + label_width + margin_h, y);
+	place(hwnd.ignore_layers.label, layout.label_width, edit_height, x, y + border);
+	place(hwnd.ignore_layers.combo,
+		std::max(0, content_width - x - layout.label_width - 2 * margin_h),
+		edit_height, x + layout.label_width + margin_h, y);
 	y += row_height;
 
-	for (HWND control : { suppress_shift, focus_follows }) {
+	for (HWND control : { hwnd.suppress_shift, hwnd.focus_follows }) {
 		place(control, std::max(0, content_width - 2 * margin_h),
 			edit_height, x, y + border);
 		y += row_height;
 	}
 
-	place(stretch.label, label_width, edit_height, x, y + border);
-	place(stretch.edit, edit_width, edit_height,
-		x + label_width + margin_h, y);
-	place(stretch.combo, scale_by_dpi(72, dpi), edit_height,
-		x + label_width + 2 * margin_h + edit_width, y);
+	place(hwnd.stretch.label, layout.label_width, edit_height, x, y + border);
+	place(hwnd.stretch.edit, edit_width, edit_height,
+		x + layout.label_width + margin_h, y);
+	place(hwnd.stretch.combo, layout.stretch_combo_width, edit_height,
+		x + layout.label_width + 2 * margin_h + edit_width, y);
 	y += row_height;
 
-	place(layer_focus, std::max(0, content_width - 2 * margin_h),
+	place(hwnd.layer_focus, std::max(0, content_width - 2 * margin_h),
 		edit_height, x, y + border);
 	y += row_height;
 
-	place(scroll_focus.label, std::max(0, content_width - 2 * margin_h),
+	place(hwnd.scroll_focus.label, std::max(0, content_width - 2 * margin_h),
 		edit_height, x, y + border);
 	int const indent = scale_by_dpi(18, dpi);
-	for (HWND control : { scroll_focus.horizontal, scroll_focus.vertical }) {
+	for (HWND control : { hwnd.scroll_focus.time, hwnd.scroll_focus.layer }) {
 		y += edit_height;
 		place(control, std::max(0, content_width - indent - 2 * margin_h),
 			edit_height, x + indent, y + border);
@@ -431,34 +483,34 @@ void Context::update_layout(int width, int height, int dpi)
 	y += row_height;
 
 	// Update the virtual content size and scrollbar state.
-	content_height = y + margin_v;
-	::ShowScrollBar(src->hwnd(), SB_VERT, content_height > height);
+	layout.height = y + margin_v;
+	::ShowScrollBar(src->hwnd(), SB_VERT, layout.height > height ? TRUE : FALSE);
 	SCROLLINFO si{
 		.cbSize = sizeof(si),
 		.fMask = SIF_RANGE | SIF_PAGE | SIF_POS,
 		.nMin = 0,
-		.nMax = std::max(0, content_height - 1),
+		.nMax = std::max(0, layout.height - 1),
 		.nPage = static_cast<UINT>(height),
 		.nPos = scroll_y
 	};
 	::SetScrollInfo(src->hwnd(), SB_VERT, &si, TRUE);
-	scroll_y = std::clamp(scroll_y, 0, std::max(0, content_height - height));
+	scroll_y = std::clamp(scroll_y, 0, std::max(0, layout.height - height));
 }
 
 std::vector<HWND> Context::focusable_controls() const
 {
 	return {
-		page_rate.edit,
-		page_rate.slider,
-		bpm_div.edit,
-		ignore_layers.combo,
-		suppress_shift,
-		focus_follows,
-		stretch.edit,
-		stretch.combo,
-		layer_focus,
-		scroll_focus.horizontal,
-		scroll_focus.vertical,
+		hwnd.page_rate.edit,
+		hwnd.page_rate.slider,
+		hwnd.bpm_div.edit,
+		hwnd.ignore_layers.combo,
+		hwnd.suppress_shift,
+		hwnd.focus_follows,
+		hwnd.stretch.edit,
+		hwnd.stretch.combo,
+		hwnd.layer_focus,
+		hwnd.scroll_focus.time,
+		hwnd.scroll_focus.layer,
 	};
 }
 
@@ -469,16 +521,16 @@ void Context::sync_page_rate(bool from_slider)
 	if (from_slider) {
 		settings->search.page_rate = std::clamp(
 			static_cast<double>(::SendMessageW(
-				page_rate.slider, TBM_GETPOS, 0, 0)) / 1000,
+				hwnd.page_rate.slider, TBM_GETPOS, 0, 0)) / 1000,
 			settings->search.page_rate_min,
 			settings->search.page_rate_max);
 		wchar_t text[32];
 		::swprintf_s(text, L"%.1f", settings->search.page_rate * 100);
-		::SetWindowTextW(page_rate.edit, text);
+		::SetWindowTextW(hwnd.page_rate.edit, text);
 		return;
 	}
 	wchar_t text[32];
-	::GetWindowTextW(page_rate.edit, text, std::size(text));
+	::GetWindowTextW(hwnd.page_rate.edit, text, std::size(text));
 	wchar_t* end = nullptr;
 	double value = std::wcstod(text, &end);
 	if (end == text || *end != L'\0' || !std::isfinite(value)) {
@@ -487,7 +539,7 @@ void Context::sync_page_rate(bool from_slider)
 	}
 	settings->search.page_rate = std::clamp(
 		value / 100, settings->search.page_rate_min, settings->search.page_rate_max);
-	::SendMessageW(page_rate.slider, TBM_SETPOS, TRUE,
+	::SendMessageW(hwnd.page_rate.slider, TBM_SETPOS, TRUE,
 		std::lround(settings->search.page_rate * 1000));
 	sync_page_rate(true);
 }
@@ -497,7 +549,7 @@ void Context::sync_bpm_div() const
 	// Parse and clamp the integer edit-box value,
 	// restoring the previous value when parsing fails.
 	wchar_t text[32];
-	::GetWindowTextW(bpm_div.edit, text, std::size(text));
+	::GetWindowTextW(hwnd.bpm_div.edit, text, std::size(text));
 	wchar_t* end = nullptr;
 	long value = std::wcstol(text, &end, 10);
 	if (end == text || *end != L'\0') {
@@ -515,7 +567,7 @@ void Context::sync_bpm_div() const
 void Context::sync_ignore_layers() const
 {
 	// Combo-box indices are intentionally identical to ignore_layer values.
-	int value = static_cast<int>(::SendMessageW(ignore_layers.combo, CB_GETCURSEL, 0, 0));
+	int value = static_cast<int>(::SendMessageW(hwnd.ignore_layers.combo, CB_GETCURSEL, 0, 0));
 	if (value >= 0 && value <= 3)
 		src->settings()->search.ignore_layers = static_cast<Settings::ignore_layer>(value);
 }
@@ -523,13 +575,16 @@ void Context::sync_checks() const
 {
 	// Synchronize all checkbox-backed settings after a click.
 	Settings* s = src->settings();
-	s->search.suppress_shift = ::SendMessageW(suppress_shift, BM_GETCHECK, 0, 0) == BST_CHECKED;
-	s->search.focus_follows = ::SendMessageW(focus_follows, BM_GETCHECK, 0, 0) == BST_CHECKED;
-	s->navigation.layer_follows_focus = ::SendMessageW(layer_focus, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	s->search.suppress_shift =
+		::SendMessageW(hwnd.suppress_shift, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	s->search.focus_follows =
+		::SendMessageW(hwnd.focus_follows, BM_GETCHECK, 0, 0) == BST_CHECKED;
+	s->navigation.layer_follows_focus =
+		::SendMessageW(hwnd.layer_focus, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	s->navigation.scroll_h_follows_focus =
-		::SendMessageW(scroll_focus.horizontal, BM_GETCHECK, 0, 0) == BST_CHECKED;
+		::SendMessageW(hwnd.scroll_focus.time, BM_GETCHECK, 0, 0) == BST_CHECKED;
 	s->navigation.scroll_v_follows_focus =
-		::SendMessageW(scroll_focus.vertical, BM_GETCHECK, 0, 0) == BST_CHECKED;
+		::SendMessageW(hwnd.scroll_focus.layer, BM_GETCHECK, 0, 0) == BST_CHECKED;
 }
 
 void Context::sync_stretch(bool from_combo, bool reset)
@@ -538,7 +593,7 @@ void Context::sync_stretch(bool from_combo, bool reset)
 	// Changing the unit converts the stored length using the current edit rate.
 	if (from_combo) {
 		int value = static_cast<int>(::SendMessageW(
-			stretch.combo, CB_GETCURSEL, 0, 0));
+			hwnd.stretch.combo, CB_GETCURSEL, 0, 0));
 		if (value < 0 || value > 1) return;
 		if (s->stretch.unit != static_cast<Settings::time_unit>(value)) {
 			EDIT_INFO info{};
@@ -561,13 +616,13 @@ void Context::sync_stretch(bool from_combo, bool reset)
 			::swprintf_s(text, L"%d", std::lround(s->stretch.length));
 		else
 			::swprintf_s(text, L"%.3f", s->stretch.length);
-		::SetWindowTextW(stretch.edit, text);
-		::SendMessageW(stretch.combo, CB_SETCURSEL,
+		::SetWindowTextW(hwnd.stretch.edit, text);
+		::SendMessageW(hwnd.stretch.combo, CB_SETCURSEL,
 			static_cast<WPARAM>(s->stretch.unit), 0);
 		return;
 	}
 	wchar_t text[32];
-	::GetWindowTextW(stretch.edit, text, std::size(text));
+	::GetWindowTextW(hwnd.stretch.edit, text, std::size(text));
 	wchar_t* end = nullptr;
 	double value = std::wcstod(text, &end);
 	if (end == text || *end != L'\0' || !std::isfinite(value)) {
@@ -580,7 +635,7 @@ void Context::sync_stretch(bool from_combo, bool reset)
 		::swprintf_s(text, L"%d", std::lround(s->stretch.length));
 	else
 		::swprintf_s(text, L"%.3f", s->stretch.length);
-	::SetWindowTextW(stretch.edit, text);
+	::SetWindowTextW(hwnd.stretch.edit, text);
 }
 
 LRESULT CALLBACK Context::subclass_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR subclass_id, DWORD_PTR data)
@@ -616,13 +671,16 @@ LRESULT CALLBACK Context::subclass_proc(HWND hwnd, UINT message, WPARAM wparam, 
 		}
 		case VK_RETURN:
 		{
-			if (hwnd == that->page_rate.edit ||
-				hwnd == that->bpm_div.edit ||
-				hwnd == that->stretch.edit) {
+			if (hwnd == that->hwnd.page_rate.edit ||
+				hwnd == that->hwnd.bpm_div.edit ||
+				hwnd == that->hwnd.stretch.edit) {
 				::SetFocus(that->src->hwnd());
 				::SendMessageW(that->src->hwnd(), WM_COMMAND,
 					MAKEWPARAM(::GetDlgCtrlID(hwnd), EN_KILLFOCUS),
 					reinterpret_cast<LPARAM>(hwnd));
+
+				// eliminate WM_CHAR messages.
+				remove_messages(hwnd, WM_CHAR);
 				return 0;
 			}
 		}
@@ -632,8 +690,8 @@ LRESULT CALLBACK Context::subclass_proc(HWND hwnd, UINT message, WPARAM wparam, 
 	}
 	case WM_SETFOCUS:
 	{
-		if (hwnd == that->page_rate.edit || hwnd == that->bpm_div.edit ||
-			hwnd == that->stretch.edit)
+		if (hwnd == that->hwnd.page_rate.edit || hwnd == that->hwnd.bpm_div.edit ||
+			hwnd == that->hwnd.stretch.edit)
 			::PostMessageW(hwnd, EM_SETSEL, 0, -1);
 		break;
 	}
@@ -692,9 +750,10 @@ LRESULT Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 			SCROLLINFO si{ .cbSize = sizeof(si), .fMask = SIF_ALL };
 			::GetScrollInfo(hwnd, SB_VERT, &si);
 			int pos = si.nPos;
+			constexpr int delta = 16;
 			switch (LOWORD(wparam)) {
-			case SB_LINEUP: --pos; break;
-			case SB_LINEDOWN: ++pos; break;
+			case SB_LINEUP: pos -= delta; break;
+			case SB_LINEDOWN: pos += delta; break;
 			case SB_PAGEUP: pos -= static_cast<int>(si.nPage); break;
 			case SB_PAGEDOWN: pos += static_cast<int>(si.nPage); break;
 			case SB_THUMBPOSITION: case SB_THUMBTRACK: pos = si.nTrackPos; break;
@@ -705,7 +764,7 @@ LRESULT Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 			RECT rc{};
 			::GetClientRect(hwnd, &rc);
 			scroll_y = std::clamp(
-				pos, 0, std::max<int>(0, content_height - (rc.bottom - rc.top)));
+				pos, 0, std::max<int>(0, layout.height - (rc.bottom - rc.top)));
 			update_layout(rc.right, rc.bottom, ::GetDpiForWindow(hwnd));
 		}
 		return 0;
@@ -722,7 +781,7 @@ LRESULT Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 	}
 	case WM_HSCROLL:
 	{
-		if (is_initialized && reinterpret_cast<HWND>(lparam) == page_rate.slider) {
+		if (is_initialized && reinterpret_cast<HWND>(lparam) == this->hwnd.page_rate.slider) {
 			sync_page_rate(true);
 			return 0;
 		}
