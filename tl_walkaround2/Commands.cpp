@@ -1446,10 +1446,12 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 		auto result = Jump_Dlg::show(edit_handle->get_host_app_window(), &info, {
 			.kind = Jump_Dlg::time_kind::second, // TODO: load this from settings.
 			.frame = info.frame,
+			.absolute = true,
 			.confirmed = false
 		});
 		if (result.confirmed) {
-			edit_handle->call_edit_section_param(&result.frame, [](void* p_frame, EDIT_SECTION* edit) static {
+			int frame = result.absolute ? result.frame : info.frame + result.frame;
+			edit_handle->call_edit_section_param(&frame, [](void* p_frame, EDIT_SECTION* edit) static {
 				int const frame = *static_cast<int*>(p_frame);
 				edit->set_cursor_layer_frame(edit->info->layer, frame);
 			});

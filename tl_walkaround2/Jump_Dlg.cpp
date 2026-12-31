@@ -21,8 +21,10 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#include <imm.h>
 #include <CommCtrl.h>
 #pragma comment(lib, "comctl32")
+#pragma comment(lib, "imm32")
 
 #include <config2.h>
 
@@ -58,7 +60,8 @@ constexpr int scale_by_dpi(int value, int dpi)
 }
 
 constexpr std::wstring_view title = L"移動先を指定",
-	label_texts[] = { L"秒", L"フレーム", L"割合 (%)" };
+	label_texts[] = { L"秒", L"フレーム", L"割合 (%)" },
+	ok_label = L"OK";
 
 struct ctrl_id {
 	enum id : uint32_t {
@@ -68,7 +71,6 @@ struct ctrl_id {
 		frame_edit,
 		rate_label,
 		rate_edit,
-		cancel,
 	};
 
 	constexpr static std::array<id, std::size(label_texts)> labels{
@@ -83,15 +85,17 @@ struct Context {
 	int frame_max;
 	int frame_rate, frame_scale;
 	int active;
+	bool neg_sign = false;
 	bool updating = false;
 	HFONT font = nullptr;
 
 	Context(EDIT_INFO const* info, Jump_Dlg::dlg_result const& initial)
 		: result(initial)
-		, frame_max(info->frame_max)
+		, frame_max(std::max(info->frame_max, 0))
 		, frame_rate(info->rate)
 		, frame_scale(info->scale)
-		, active(std::clamp(static_cast<int>(initial.kind), 0, static_cast<int>(std::size(ctrl_id::edits) - 1))) {}
+		, active(std::clamp(static_cast<int>(initial.kind), 0, static_cast<int>(std::size(ctrl_id::edits) - 1)))
+		, neg_sign(initial.frame < 0) {}
 	~Context()
 	{
 		if (font != nullptr) ::DeleteObject(font);
@@ -101,40 +105,49 @@ struct Context {
 	void set_values(HWND dialog, int skip = -1);
 	void sync_from(HWND dialog, int kind);
 	static LRESULT CALLBACK wnd_proc(HWND, UINT, WPARAM, LPARAM);
-	static LRESULT CALLBACK edit_proc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
 };
 
-constexpr wchar_t dialog_class[] = L"tl_walkaround2_jump_dialog";
+constexpr wchar_t dialog_class[] = L"TLWalkaround2.Jump_Dlg";
 constexpr UINT message_focus_changed = WM_APP + 1;
 
 void Context::update_labels(HWND dialog) const
 {
-	for (auto [i, id] : ctrl_id::labels | std::views::enumerate)
-		::EnableWindow(::GetDlgItem(dialog, id), static_cast<int>(i) == active);
+	for (auto id : ctrl_id::labels)
+		::InvalidateRect(::GetDlgItem(dialog, id), nullptr, TRUE);
 }
 
 void Context::set_values(HWND dialog, int skip)
 {
-	int const milli_secs = frame_rate == 0 ? 0 :
-		(1000LL * frame_scale * result.frame + (frame_rate >> 1)) / frame_rate;
-	double const rate = frame_max == 0 ? 0.0 :
-		100.0 * result.frame / frame_max;
+	int const frame_abs = std::abs(result.frame);
+	int const milli_sec = frame_rate == 0 ? 0 :
+		static_cast<int>(1000 * static_cast<int64_t>(frame_scale) * frame_abs / frame_rate);
+	double const seconds_abs = milli_sec / 1000.0;
+	double const rate_abs = frame_max == 0 ? 0.0 : 100.0 * frame_abs / frame_max;
+	wchar_t const* const sign = result.absolute ? L"" :
+		((result.frame < 0 || (result.frame == 0 && neg_sign)) ? L"-" : L"+");
+
 	wchar_t text[32];
-	std::swprintf(text, std::size(text), L"%.3f", milli_secs / 1000.0);
-	std::wstring second{text};
-	std::swprintf(text, std::size(text), L"%d", result.frame + 1); // shift by 1 for display.
-	std::wstring frame{text};
-	int const percentage_digits = frame_max > 0
-		? std::max(1, static_cast<int>(std::ceil(
-			std::log10(static_cast<double>(frame_max) / 100))))
-		: 1;
-	std::swprintf(text, std::size(text), L"%.*f", percentage_digits, rate);
-	std::wstring percentage{text};
-	std::wstring const* strings[]{ &second, &frame, &percentage };
 	updating = true;
-	for (size_t i = 0; i < std::size(ctrl_id::edits); ++i) {
-		if (static_cast<int>(i) != skip)
-			::SetDlgItemTextW(dialog, ctrl_id::edits[i], strings[i]->c_str());
+	if (skip != 0) {
+		// second.
+		std::swprintf(text, std::size(text), L"%s%.3f", sign, seconds_abs);
+		::SetDlgItemTextW(dialog, ctrl_id::second_edit, text);
+	}
+
+	if (skip != 1) {
+		// frame.
+		std::swprintf(text, std::size(text), L"%s%d", sign,
+			result.absolute ? frame_abs + 1 : frame_abs);
+		::SetDlgItemTextW(dialog, ctrl_id::frame_edit, text);
+	}
+
+	if (skip != 2) {
+		// percentage.
+		int const percentage_digits = frame_max > 0 ?
+			std::max(1, static_cast<int>(std::ceil(std::log10(frame_max))) - 2) : 1;
+		std::swprintf(text, std::size(text), L"%s%.*f", sign,
+			percentage_digits, rate_abs);
+		::SetDlgItemTextW(dialog, ctrl_id::rate_edit, text);
 	}
 	updating = false;
 }
@@ -149,36 +162,19 @@ void Context::sync_from(HWND dialog, int kind)
 		set_values(dialog, kind);
 		return;
 	}
+	bool const has_sign = text[0] == L'+' || text[0] == L'-';
+	result.absolute = !has_sign;
+	if (has_sign) neg_sign = text[0] == L'-';
 	double frame = 0.0;
-	if (kind == Jump_Dlg::time_kind::second) {
-		frame = frame_scale == 0 ? 0.0 :
-			value * frame_rate / frame_scale;
-	}
-	else if (kind == Jump_Dlg::time_kind::frame) {
-		frame = value - 1; // shift by 1 for display.
-	}
-	else {
-		frame = frame_max == 0 ? 0.0 : value * frame_max / 100.0;
-	}
-	result.frame = std::clamp(static_cast<int>(std::lround(frame)), 0, frame_max);
-	set_values(dialog, kind);
-}
+	if (kind == Jump_Dlg::time_kind::second)
+		frame = frame_scale == 0 ? 0.0 : value * frame_rate / frame_scale;
+	else if (kind == Jump_Dlg::time_kind::frame)
+		frame = result.absolute ? value - 1 : value;
+	else frame = frame_max == 0 ? 0.0 : value * frame_max / 100.0;
 
-LRESULT CALLBACK Context::edit_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
-	UINT_PTR id, DWORD_PTR)
-{
-	if ((message == WM_GETDLGCODE || message == WM_KEYDOWN || message == WM_SYSKEYDOWN) &&
-		wparam == VK_ESCAPE) {
-		::SendMessageW(::GetParent(hwnd), WM_CLOSE, 0, 0);
-		return 0;
-	}
-	if (message == WM_SETFOCUS) {
-		::PostMessageW(::GetParent(hwnd), message_focus_changed, 0,
-			reinterpret_cast<LPARAM>(hwnd));
-	}
-	if (message == WM_NCDESTROY)
-		::RemoveWindowSubclass(hwnd, edit_proc, id);
-	return ::DefSubclassProc(hwnd, message, wparam, lparam);
+	result.frame = std::clamp(static_cast<int>(std::lround(frame)),
+		result.absolute ? 0 : -frame_max, frame_max);
+	set_values(dialog, kind);
 }
 
 LRESULT CALLBACK Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
@@ -208,13 +204,18 @@ LRESULT CALLBACK Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARA
 		if (LOWORD(wparam) == IDOK && HIWORD(wparam) == BN_CLICKED) {
 			that->result.confirmed = true;
 			that->result.kind = static_cast<Jump_Dlg::time_kind::id>(that->active);
-			that->result.frame = std::clamp(that->result.frame, 0, that->frame_max);
+			that->result.frame = std::clamp(that->result.frame,
+				that->result.absolute ? 0 : -that->frame_max, that->frame_max);
 			::DestroyWindow(hwnd);
 			return 0;
 		}
-		else if (LOWORD(wparam) == ctrl_id::cancel && HIWORD(wparam) == BN_CLICKED) {
-			::DestroyWindow(hwnd);
+		else if (LOWORD(wparam) == IDCANCEL && HIWORD(wparam) == BN_CLICKED) {
+			::SendMessageW(hwnd, WM_CLOSE, 0, 0);
 			return 0;
+		}
+		else if (HIWORD(wparam) == EN_SETFOCUS) {
+			::PostMessageW(hwnd, message_focus_changed, LOWORD(wparam), {});
+			break;
 		}
 		else if (HIWORD(wparam) == EN_CHANGE && !that->updating) {
 			for (auto const [i, id] : ctrl_id::edits | std::views::enumerate) {
@@ -226,6 +227,23 @@ LRESULT CALLBACK Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARA
 				}
 			}
 		}
+		break;
+	}
+	case WM_CTLCOLORSTATIC:
+	{
+		HWND const control = reinterpret_cast<HWND>(lparam);
+		auto const control_id = static_cast<ctrl_id::id>(::GetDlgCtrlID(control));
+		for (auto const [i, id] : ctrl_id::labels | std::views::enumerate) {
+			if (control_id == id) {
+				HDC const dc = reinterpret_cast<HDC>(wparam);
+				::SetTextColor(dc, ::GetSysColor(
+					static_cast<int>(i) == that->active
+					? COLOR_BTNTEXT : COLOR_GRAYTEXT));
+				::SetBkMode(dc, TRANSPARENT);
+				return reinterpret_cast<LRESULT>(::GetSysColorBrush(COLOR_3DFACE));
+			}
+		}
+		break;
 	}
 	case message_focus_changed:
 	{
@@ -276,8 +294,7 @@ void register_dialog_class()
 		.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_3DFACE + 1),
 		.lpszClassName = dialog_class,
 	};
-	::RegisterClassExW(&wc);
-	registered = true;
+	registered = ::RegisterClassExW(&wc) != 0;
 }
 
 HWND create_dialog(HWND parent, Context& context)
@@ -314,17 +331,16 @@ HWND create_dialog(HWND parent, Context& context)
 	// layout constants.
 	int const margin = scale_by_dpi(8, dpi);
 	int const gap = scale_by_dpi(8, dpi);
-	int const edit_width = scale_by_dpi(160, dpi);
+	int const edit_width = scale_by_dpi(100, dpi);
 	int const edit_height = ::GetSystemMetricsForDpi(SM_CYMENUSIZE, dpi);
 	int const border = ::GetSystemMetricsForDpi(SM_CYBORDER, dpi);
 	int const row_height = edit_height + 2 * border;
 
 	int const content_width = margin * 3 + label_width + edit_width;
 	int const button_width = scale_by_dpi(88, dpi);
-	int const button_gap = scale_by_dpi(8, dpi);
 	int const button_row = std::max(edit_height, scale_by_dpi(24, dpi));
 	int const content_height = margin * 2 + row_height * 3 + gap + button_row;
-	int const ok_rect_left = content_width - margin - button_width * 2 - button_gap,
+	int const button_left = content_width - margin - button_width,
 		button_top = margin + row_height * 3 + gap;
 
 	// calculate the position of the window.
@@ -338,7 +354,7 @@ HWND create_dialog(HWND parent, Context& context)
 	int x = window_rect.left, y = window_rect.top;
 	if (POINT cursor_pos{}; ::GetCursorPos(&cursor_pos) != FALSE) {
 		[[assume(button_width > 0 && button_row > 0)]];
-		x += cursor_pos.x - (ok_rect_left + button_width / 2);
+		x += cursor_pos.x - (button_left + button_width / 2);
 		y += cursor_pos.y - (button_top + button_row / 2);
 
 		HMONITOR const monitor = ::MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST);
@@ -372,21 +388,16 @@ HWND create_dialog(HWND parent, Context& context)
 			margin * 2 + label_width, row_y, edit_width, edit_height, dialog,
 			edit_id, dll_hinst, nullptr);
 
+		::ImmAssociateContext(edit, nullptr);
 		::SendMessageW(label, WM_SETFONT, reinterpret_cast<WPARAM>(context.font), TRUE);
 		::SendMessageW(edit, WM_SETFONT, reinterpret_cast<WPARAM>(context.font), TRUE);
-		::SetWindowSubclass(edit, Context::edit_proc, reinterpret_cast<UINT_PTR>(&context), {});
 	}
 
-	HWND ok = ::CreateWindowExW(0, WC_BUTTONW, translate(L"OK").c_str(),
+	HWND ok = ::CreateWindowExW(0, WC_BUTTONW, translate(ok_label.data()).c_str(),
 		WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-		ok_rect_left, button_top, button_width, button_row,
+		button_left, button_top, button_width, button_row,
 		dialog, reinterpret_cast<HMENU>(IDOK), dll_hinst, nullptr);
-	HWND cancel = ::CreateWindowExW(0, WC_BUTTONW, translate(L"キャンセル").c_str(),
-		WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-		content_width - margin - button_width, margin + row_height * 3 + gap,
-		button_width, button_row, dialog, reinterpret_cast<HMENU>(ctrl_id::cancel), dll_hinst, nullptr);
 	::SendMessageW(ok, WM_SETFONT, reinterpret_cast<WPARAM>(context.font), TRUE);
-	::SendMessageW(cancel, WM_SETFONT, reinterpret_cast<WPARAM>(context.font), TRUE);
 
 	context.set_values(dialog);
 	context.update_labels(dialog);

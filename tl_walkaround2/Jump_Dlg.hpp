@@ -33,6 +33,7 @@ namespace tl_walkaround2::Jump_Dlg
 	struct dlg_result {
 		time_kind::id kind;
 		int frame;
+		bool absolute;
 		bool confirmed;
 	};
 

@@ -28,8 +28,10 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#include <imm.h>
 #include <CommCtrl.h>
 #pragma comment(lib, "comctl32")
+#pragma comment(lib, "imm32")
 
 #include <config2.h>
 
@@ -161,9 +163,8 @@ struct Context {
 		UINT_PTR id, DWORD_PTR data);
 	std::vector<HWND> focusable_controls() const;
 
-	constexpr static wchar_t const* cxt_name = L"cxt";
-	void set_cxt() { ::SetPropW(src->hwnd(), cxt_name, reinterpret_cast<HANDLE>(this)); }
-	static Context* from_hwnd(HWND hwnd) { return reinterpret_cast<Context*>(::GetPropW(hwnd, cxt_name)); }
+	void set_cxt() { ::SetWindowLongPtrW(src->hwnd(), GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this)); }
+	static Context* from_hwnd(HWND hwnd) { return reinterpret_cast<Context*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA)); }
 };
 
 // private messages.
@@ -202,6 +203,7 @@ void Context::create_controls()
 		0, TRACKBAR_CLASSW, nullptr,
 		WS_CHILD | WS_VISIBLE | TBS_AUTOTICKS | TBS_HORZ | TBS_BOTTOM,
 		0, 0, 0, 0, root, id(ctrl_id::page_rate_slider), hinst, nullptr);
+	::ImmAssociateContext(hwnd.page_rate.edit, nullptr);
 
 	// BPM-grid division controls.
 	hwnd.bpm_div.label = ::CreateWindowExW(
@@ -216,6 +218,7 @@ void Context::create_controls()
 		WS_VISIBLE | WS_CHILD | UDS_ALIGNRIGHT | UDS_AUTOBUDDY |
 		UDS_SETBUDDYINT | UDS_ARROWKEYS | UDS_NOTHOUSANDS,
 		0, 0, 0, 0, root, id(ctrl_id::bpm_div_spin), hinst, nullptr);
+	::ImmAssociateContext(hwnd.bpm_div.edit, nullptr);
 
 	// Ignore-layer control.
 	hwnd.ignore_layers.label = ::CreateWindowExW(
@@ -249,6 +252,7 @@ void Context::create_controls()
 		0, WC_COMBOBOXW, L"",
 		WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
 		0, 0, 0, 0, root, id(ctrl_id::stretch_unit_combo), hinst, nullptr);
+	::ImmAssociateContext(hwnd.stretch.edit, nullptr);
 
 	// Navigation checkboxes.
 	hwnd.layer_focus = ::CreateWindowExW(
@@ -712,7 +716,7 @@ LRESULT Context::wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 	{
 		// The window owns the font and saves the bound settings on termination.
 		if (gui_font != nullptr) { ::DeleteObject(gui_font); gui_font = nullptr; }
-		::RemovePropW(hwnd, cxt_name);
+		::SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
 		src->settings()->save();
 		break;
 	}
@@ -892,7 +896,8 @@ bool register_window_class()
 	// Register the class only once; the host can recreate the client window.
 	constinit static bool registered = false;
 	if (registered) return true;
-	WNDCLASSEXW wcex{
+
+	WNDCLASSEXW const wcex{
 		.cbSize = sizeof(wcex),
 		.lpfnWndProc = &wnd_proc,
 		.hInstance = ::GetModuleHandleW(nullptr),
