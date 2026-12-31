@@ -1085,6 +1085,78 @@ void stretch_selected_objects(EDIT_SECTION* edit, bool forward, int absolute_fra
 
 
 ////////////////////////////////
+// midpoint operations.
+////////////////////////////////
+struct midpoint_range {
+	enum id {
+		exact,
+		backward,
+		forward,
+		selection,
+	};
+};
+void delete_midpoints(EDIT_SECTION* edit, midpoint_range::id range, int curr_frame)
+{
+	// determine the range of frames.
+	int range_start = edit->info->select_range_start, range_end = edit->info->select_range_end;
+	if (range_start == -1 || range_end == -1) {
+		range_start = 0;
+		range_end = edit->info->frame_max;
+	}
+	switch (range) {
+	case midpoint_range::exact:
+	{
+		range_start = std::max(range_start, curr_frame);
+		range_end = std::min(range_end, curr_frame);
+		break;
+	}
+	case midpoint_range::backward:
+	{
+		range_start = std::max(range_start, 0);
+		range_end = std::min(range_end, curr_frame);
+		break;
+	}
+	case midpoint_range::forward:
+	{
+		range_start = std::max(range_start, curr_frame);
+		range_end = std::min(range_end, edit->info->frame_max);
+		break;
+	}
+	default: break; // selection.
+	}
+	if (range_start > range_end) return; // no operation.
+
+	// get the selected objects.
+	auto targets = get_selected_objects(edit);
+	if (targets.empty()) return; // no operation.
+
+	// delete the midpoints of each object.
+	uint32_t deleted_count = 0;
+	for (auto const& [obj, pos] : targets) {
+		int const cnt_sections = edit->get_object_section_num(obj);
+		if (cnt_sections <= 2) continue; // no midpoints.
+		for (int i = cnt_sections - 1; i >= 1; --i) {
+			int const mid_frame = edit->get_object_section_frame(obj, i);
+			if (mid_frame < range_start) break; // no more midpoints in the range.
+			else if (mid_frame <= range_end &&
+				edit->delete_object_section(obj, i)) deleted_count++;
+		}
+	}
+
+	// output an information message.
+	if (deleted_count > 0) {
+		constexpr std::wstring_view
+			pat = L"Deleted %d midpoint(s).";
+		constexpr size_t len_num = std::wstring_view{ L"-2147483648" }.size();
+		wchar_t buf[std::bit_ceil(pat.size() + (len_num - 2) + 1)];
+		auto const len = ::swprintf_s(buf, pat.data(), deleted_count);
+		logging::info(buf);
+	}
+	else logging::info(L"Found no midpoints to delete.");
+}
+
+
+////////////////////////////////
 // layer operations.
 ////////////////////////////////
 void toggle_layer_enable(EDIT_SECTION* edit)
@@ -1427,6 +1499,23 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 	}
 	},
 
+	// midpoint deletion menu items.
+	{ sub(L"範囲内の中間点を全て削除"), [](EDIT_SECTION* edit)
+	{
+		delete_midpoints(edit, midpoint_range::selection, edit->info->frame);
+	}
+	},
+	{ sub(L"左側の中間点を全て削除"), [](EDIT_SECTION* edit)
+	{
+		delete_midpoints(edit, midpoint_range::backward, edit->info->frame);
+	}
+	},
+	{ sub(L"右側の中間点を全て削除"), [](EDIT_SECTION* edit)
+	{
+		delete_midpoints(edit, midpoint_range::forward, edit->info->frame);
+	}
+	},
+
 	// object duplication menu items.
 	{ sub(L"オブジェクトを右へ複製"), &duplicate_object_to_right },
 
@@ -1474,6 +1563,27 @@ constexpr tl_walkaround2::Commands::command obj_menu_items_arr[] = {
 	{ L"選択オブジェクトの終点を現在フレームに伸ばす", [](EDIT_SECTION* edit)
 	{
 		stretch_selected_objects(edit, true, edit->info->frame);
+	}
+	},
+
+	// midpoint deletion menu items.
+	{ L"中間点を全て削除", [](EDIT_SECTION* edit)
+	{
+		delete_midpoints(edit, midpoint_range::selection, edit->info->frame);
+	}
+	},
+	{ L"左側の中間点を全て削除", [](EDIT_SECTION* edit)
+	{
+		int layer, frame;
+		edit->get_mouse_layer_frame(&layer, &frame);
+		delete_midpoints(edit, midpoint_range::backward, frame);
+	}
+	},
+	{ L"右側の中間点を全て削除", [](EDIT_SECTION* edit)
+	{
+		int layer, frame;
+		edit->get_mouse_layer_frame(&layer, &frame);
+		delete_midpoints(edit, midpoint_range::forward, frame);
 	}
 	},
 
