@@ -1,7 +1,7 @@
 /*
 The MIT License (MIT)
 
-Copyright (c) 2026 sigma-axis
+Copyright (c) 2026-2027 sigma-axis
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -37,7 +37,6 @@ namespace logging = AviUtl2::logging;
 
 #include "Settings.hpp"
 #include "Setting_Dlg.hpp"
-#include "Jump_Dlg.hpp"
 #include "tl_walkaround2.hpp"
 #include "Commands.hpp"
 using namespace tl_walkaround2;
@@ -1441,23 +1440,6 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 	{ sub(L"カーソル位置を元に戻す"), &tl_walkaround2::Commands::cursor_undo::undo },
 	{ sub(L"カーソル位置をやり直す"), &tl_walkaround2::Commands::cursor_undo::redo },
 
-	{ sub(L"指定位置に移動"), [](void*) {
-		auto info = get_edit_info();
-		auto result = Jump_Dlg::show(edit_handle->get_host_app_window(), &info, {
-			.kind = Jump_Dlg::time_kind::second, // TODO: load this from settings.
-			.frame = info.frame,
-			.absolute = true,
-			.confirmed = false
-		});
-		if (result.confirmed) {
-			int frame = result.absolute ? result.frame : info.frame + result.frame;
-			edit_handle->call_edit_section_param(&frame, [](void* p_frame, EDIT_SECTION* edit) static {
-				int const frame = *static_cast<int*>(p_frame);
-				edit->set_cursor_layer_frame(edit->info->layer, frame);
-			});
-			// *** = result.kind; // TODO: save this to settings.
-		}
-	} },
 #undef sub
 };
 constexpr tl_walkaround2::Commands::command obj_menu_items_arr[] = {
