@@ -1100,26 +1100,54 @@ namespace midpoint
 		};
 	};
 
-	std::wstring to_string(std::vector<int> const& points, int start_frame)
+	std::wstring to_string(std::vector<std::vector<int>> const& points_array, int start_frame)
 	{
 		std::wstring result;
-		for (auto const& p : points) {
-			if (!result.empty()) result += L", ";
-			result += std::to_wstring(p - start_frame);
+		for (auto const& points : points_array) {
+			if (points.empty()) [[unlikely]] continue;
+			for (bool added = false; auto const& p : points) {
+				if (added) result += L", "; else added = true;
+				result += std::to_wstring(p - start_frame);
+			}
+			result += L"\r\n";
 		}
 		return result;
 	}
 
 	// returns empty if failed. returned frames are relative to the start frame.
-	std::vector<int> from_string(std::wstring_view str)
+	std::vector<std::vector<int>> from_string(std::wstring_view str)
 	{
 		if (str.empty()) return {}; // invalid.
 
-		std::vector<int> result;
-		for (auto const& token : str | std::views::split(L',')) {
-			int const value = std::wcstol(token.data(), nullptr, 10);
-			if (value < 0) return {}; // invalid.
-			result.emplace_back(value);
+		auto const is_number_char = [](wchar_t c) {
+			return c == L'+' || c == L'-' || c == L'.' || (c >= L'0' && c <= L'9');
+		};
+		std::vector<std::vector<int>> result;
+		for (auto const& line : str | std::views::split(L'\n')) {
+			std::vector<int> points;
+			auto st = line.begin(); auto const ed = line.end(), tail = ed - 1;
+			for (auto it = st; it != ed; ++it) {
+				bool const is_num = is_number_char(*it);
+				if (is_num && it != tail) continue;
+
+				auto const token_end = is_num ? ed : it;
+				if (st < token_end) {
+					wchar_t* ptr_end;
+					int const value = std::wcstol(&*st, &ptr_end, 10);
+					if (ptr_end != &*token_end || value < 0) return {}; // invalid.
+					points.push_back(value);
+				}
+
+				st = token_end + 1;
+			}
+			if (points.empty()) continue;
+
+			// check consistency of the points. it must be ascending order.
+			for (size_t i = 1; i < points.size(); ++i) {
+				if (points[i] <= points[i - 1]) return {}; // invalid.
+			}
+
+			result.emplace_back(std::move(points));
 		}
 		return result;
 	}
@@ -1163,7 +1191,7 @@ void delete_midpoints(EDIT_SECTION* edit, midpoint::range::id range, int curr_fr
 	uint32_t deleted_count = 0;
 	for (auto const& [obj, pos] : targets) {
 		int const cnt_sections = edit->get_object_section_num(obj);
-		if (cnt_sections <= 2) continue; // no midpoints.
+		if (cnt_sections <= 1) continue; // no midpoints.
 		for (int i = cnt_sections - 1; i >= 1; --i) {
 			int const mid_frame = edit->get_object_section_frame(obj, i);
 			if (mid_frame < range_start) break; // no more midpoints in the range.
@@ -1186,22 +1214,32 @@ void delete_midpoints(EDIT_SECTION* edit, midpoint::range::id range, int curr_fr
 
 void copy_midpoints(EDIT_SECTION* edit)
 {
-	// determine the target object.
-	OBJECT_HANDLE obj = nullptr;
-	if (int const N = edit->get_selected_object_num(); N == 1)
-		obj = edit->get_selected_object(0);
-	else if (N == 0) obj = edit->get_focus_object();
-	if (obj == nullptr) {
-		// output faiure message.
-		logging::warn(L"Exactly one object must be selected.");
+	// determine the target objects.
+	auto targets = get_selected_objects(edit);
+	if (targets.empty()) {
+		// output an information message.
+		logging::info(L"No objects selected so no operation performed.");
 		return;
 	}
 
+	// sort by layer and frame.
+	std::sort(targets.begin(), targets.end(), [](auto const& p1, auto const& p2) -> bool {
+		auto const& pos1 = p1.second;
+		auto const& pos2 = p2.second;
+		return pos1.layer < pos2.layer ||
+			(pos1.layer == pos2.layer && pos1.start < pos2.start);
+	});
+
 	// collect the midpoints.
-	auto points = find_midpoints(edit, obj);
+	std::vector<std::vector<int>> points_array{};
+	int min_frame = edit->info->frame_max;
+	for (auto const& [obj, pos] : targets) {
+		points_array.emplace_back(find_midpoints(edit, obj));
+		min_frame = std::min(min_frame, pos.start);
+	}
 
 	// prepare the string to copy.
-	auto const str = midpoint::to_string(points, points.front());
+	auto const str = midpoint::to_string(points_array, min_frame);
 	[[assume(!str.empty())]];
 
 	// copy to the clipboard.
@@ -1210,6 +1248,20 @@ void copy_midpoints(EDIT_SECTION* edit)
 		logging::warn(L"Failed to copy to the clipboard.");
 		return;
 	}
+
+	// output an information message.
+	{
+		size_t N = 0;
+		for (auto const& points : points_array) N += points.size();
+		[[assume(N >= 2)]];
+		constexpr std::wstring_view
+			pat = L"Copied %d points of %d object(s) to clipboard.";
+		constexpr size_t len_num = std::wstring_view{ L"-2147483648" }.size();
+		wchar_t buf[std::bit_ceil(pat.size() + 2 * (len_num - 2) + 1)];
+		auto const len = ::swprintf_s(buf, pat.data(),
+			static_cast<int>(N), static_cast<int>(targets.size()));
+		logging::info(buf);
+	}
 }
 
 void paste_midpoints(EDIT_SECTION* edit, int origin_frame)
@@ -1217,11 +1269,30 @@ void paste_midpoints(EDIT_SECTION* edit, int origin_frame)
 	// determine the target object.
 	// get the selected objects.
 	auto targets = get_selected_objects(edit);
-	if (targets.empty()) return; // no operation.
+	if (targets.empty()) {
+		// output an information message.
+		logging::info(L"No objects selected so no operation performed.");
+		return;
+	}
+
+	// sort by layer and frame.
+	std::sort(targets.begin(), targets.end(), [](auto const& p1, auto const& p2) -> bool {
+		auto const& pos1 = p1.second;
+		auto const& pos2 = p2.second;
+		return pos1.layer < pos2.layer ||
+			(pos1.layer == pos2.layer && pos1.start < pos2.start);
+	});
+
+	// find the left-most frame.
+	if (origin_frame < 0) {
+		origin_frame = edit->info->frame_max;
+		for (auto const& [_, pos] : targets)
+			origin_frame = std::min(origin_frame, pos.start);
+	}
 
 	// get the midpoints from the clipboard.
-	auto const points = midpoint::from_string(W32::get_clipboard_text());
-	if (points.empty()) {
+	auto const points_array = midpoint::from_string(W32::get_clipboard_text());
+	if (points_array.empty()) {
 		// output faiure message.
 		logging::warn(L"Invalid clipboard format.");
 		return;
@@ -1229,16 +1300,16 @@ void paste_midpoints(EDIT_SECTION* edit, int origin_frame)
 
 	// paste the midpoints to each object.
 	int add_objects = 0, added_count = 0;
+	size_t idx_src = 0;
 	for (auto const& [obj, pos] : targets) {
-		auto const layer_frame = edit->get_object_layer_frame(obj);
 		auto const midpoints = std::set<int>{ std::from_range, find_midpoints(edit, obj) };
 		// note that midpoints.back() is one frame beyond the end, but has no effect to below.
 
 		bool added = false;
-		for (auto const& pos : points) {
-			int const midpt = pos + (origin_frame >= 0 ? origin_frame : layer_frame.start);
-			if (midpt < layer_frame.start) continue;
-			else if (midpt >= layer_frame.end) break;
+		for (auto const& pt : points_array[idx_src]) {
+			int const midpt = pt + origin_frame;
+			if (midpt < pos.start) continue;
+			else if (midpt >= pos.end) break;
 			else if (!midpoints.contains(midpt) &&
 				edit->create_object_section(obj, midpt)) {
 				added_count++;
@@ -1246,6 +1317,7 @@ void paste_midpoints(EDIT_SECTION* edit, int origin_frame)
 			}
 		}
 		if (added) add_objects++;
+		idx_src = (idx_src + 1) % points_array.size();
 	}
 
 	// output an information message.
