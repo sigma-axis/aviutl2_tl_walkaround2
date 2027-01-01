@@ -1698,17 +1698,17 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 	},
 
 	// midpoint copy / paste menu items.
-	{ L"中間点をコピー", [](void*)
+	{ sub(L"中間点をコピー"), [](void*)
 	{
 		edit_handle->call_read_section(&copy_midpoints);
 	}
 	},
-	{ L"中間点貼り付け", [](EDIT_SECTION* edit)
+	{ sub(L"中間点貼り付け"), [](EDIT_SECTION* edit)
 	{
 		paste_midpoints(edit, -1);
 	}
 	},
-	{ L"現在フレームから中間点貼り付け", [](EDIT_SECTION* edit)
+	{ sub(L"現在フレームから中間点貼り付け"), [](EDIT_SECTION* edit)
 	{
 		paste_midpoints(edit, edit->info->frame);
 	}
