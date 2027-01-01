@@ -1102,14 +1102,14 @@ namespace midpoint
 
 	std::wstring to_string(std::vector<std::vector<int>> const& points_array, int start_frame)
 	{
-		std::wstring result;
+		std::wstring result{};
 		for (auto const& points : points_array) {
 			if (points.empty()) [[unlikely]] continue;
 			for (bool added = false; auto const& p : points) {
 				if (added) result += L", "; else added = true;
 				result += std::to_wstring(p - start_frame);
 			}
-			result += L"\r\n";
+			if (points_array.size() > 1) result += L"\r\n";
 		}
 		return result;
 	}
@@ -1122,9 +1122,9 @@ namespace midpoint
 		auto const is_number_char = [](wchar_t c) {
 			return c == L'+' || c == L'-' || c == L'.' || (c >= L'0' && c <= L'9');
 		};
-		std::vector<std::vector<int>> result;
+		std::vector<std::vector<int>> result{};
 		for (auto const& line : str | std::views::split(L'\n')) {
-			std::vector<int> points;
+			std::vector<int> points{};
 			auto st = line.begin(); auto const ed = line.end(), tail = ed - 1;
 			for (auto it = st; it != ed; ++it) {
 				bool const is_num = is_number_char(*it);
@@ -1134,7 +1134,9 @@ namespace midpoint
 				if (st < token_end) {
 					wchar_t* ptr_end;
 					int const value = std::wcstol(&*st, &ptr_end, 10);
-					if (ptr_end != &*token_end || value < 0) return {}; // invalid.
+					if (ptr_end != &*token_end  ||
+						value == LONG_MAX || value == LONG_MIN ||
+						value < 0) return {}; // invalid.
 					points.push_back(value);
 				}
 
@@ -1142,10 +1144,12 @@ namespace midpoint
 			}
 			if (points.empty()) continue;
 
-			// check consistency of the points. it must be ascending order.
-			for (size_t i = 1; i < points.size(); ++i) {
-				if (points[i] <= points[i - 1]) return {}; // invalid.
-			}
+			//// check consistency of the points.
+			//// it must contain at least two points and must be in ascending order.
+			//if (points.size() < 2) return {}; // invalid.
+			//for (size_t i = 1; i < points.size(); ++i) {
+			//	if (points[i] <= points[i - 1]) return {}; // invalid.
+			//}
 
 			result.emplace_back(std::move(points));
 		}
@@ -1232,10 +1236,10 @@ void copy_midpoints(EDIT_SECTION* edit)
 
 	// collect the midpoints.
 	std::vector<std::vector<int>> points_array{};
-	int min_frame = edit->info->frame_max;
+	int min_frame = -1;
 	for (auto const& [obj, pos] : targets) {
 		points_array.emplace_back(find_midpoints(edit, obj));
-		min_frame = std::min(min_frame, pos.start);
+		min_frame = min_frame < 0 ? pos.start : std::min(min_frame, pos.start);
 	}
 
 	// prepare the string to copy.
@@ -1694,7 +1698,11 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 	},
 
 	// midpoint copy / paste menu items.
-	{ L"中間点をコピー", &copy_midpoints },
+	{ L"中間点をコピー", [](void*)
+	{
+		edit_handle->call_read_section(&copy_midpoints);
+	}
+	},
 	{ L"中間点貼り付け", [](EDIT_SECTION* edit)
 	{
 		paste_midpoints(edit, -1);
@@ -1778,7 +1786,11 @@ constexpr tl_walkaround2::Commands::command obj_menu_items_arr[] = {
 	},
 
 	// midpoint copy / paste menu items.
-	{ L"中間点をコピー", &copy_midpoints },
+	{ L"中間点をコピー", [](void*)
+	{
+		edit_handle->call_read_section(&copy_midpoints);
+	}
+	},
 	{ L"中間点貼り付け", [](EDIT_SECTION* edit)
 	{
 		paste_midpoints(edit, -1);
