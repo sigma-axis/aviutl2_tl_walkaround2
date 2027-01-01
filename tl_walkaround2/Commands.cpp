@@ -31,6 +31,8 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 
+#include "Clipboard.hpp"
+
 #include "plugin2.h"
 #include "logging.hpp"
 namespace logging = AviUtl2::logging;
@@ -1087,15 +1089,42 @@ void stretch_selected_objects(EDIT_SECTION* edit, bool forward, int absolute_fra
 ////////////////////////////////
 // midpoint operations.
 ////////////////////////////////
-struct midpoint_range {
-	enum id {
-		exact,
-		backward,
-		forward,
-		selection,
+namespace midpoint
+{
+	struct range {
+		enum id {
+			exact,
+			backward,
+			forward,
+			selection,
+		};
 	};
-};
-void delete_midpoints(EDIT_SECTION* edit, midpoint_range::id range, int curr_frame)
+
+	std::wstring to_string(std::vector<int> const& points, int start_frame)
+	{
+		std::wstring result;
+		for (auto const& p : points) {
+			if (!result.empty()) result += L", ";
+			result += std::to_wstring(p - start_frame);
+		}
+		return result;
+	}
+
+	// returns empty if failed. returned frames are relative to the start frame.
+	std::vector<int> from_string(std::wstring_view str)
+	{
+		if (str.empty()) return {}; // invalid.
+
+		std::vector<int> result;
+		for (auto const& token : str | std::views::split(L',')) {
+			int const value = std::wcstol(token.data(), nullptr, 10);
+			if (value < 0) return {}; // invalid.
+			result.emplace_back(value);
+		}
+		return result;
+	}
+}
+void delete_midpoints(EDIT_SECTION* edit, midpoint::range::id range, int curr_frame)
 {
 	// determine the range of frames.
 	int range_start = edit->info->select_range_start, range_end = edit->info->select_range_end;
@@ -1104,19 +1133,19 @@ void delete_midpoints(EDIT_SECTION* edit, midpoint_range::id range, int curr_fra
 		range_end = edit->info->frame_max;
 	}
 	switch (range) {
-	case midpoint_range::exact:
+	case midpoint::range::exact:
 	{
 		range_start = std::max(range_start, curr_frame);
 		range_end = std::min(range_end, curr_frame);
 		break;
 	}
-	case midpoint_range::backward:
+	case midpoint::range::backward:
 	{
 		range_start = std::max(range_start, 0);
 		range_end = std::min(range_end, curr_frame);
 		break;
 	}
-	case midpoint_range::forward:
+	case midpoint::range::forward:
 	{
 		range_start = std::max(range_start, curr_frame);
 		range_end = std::min(range_end, edit->info->frame_max);
@@ -1153,6 +1182,82 @@ void delete_midpoints(EDIT_SECTION* edit, midpoint_range::id range, int curr_fra
 		logging::info(buf);
 	}
 	else logging::info(L"Found no midpoints to delete.");
+}
+
+void copy_midpoints(EDIT_SECTION* edit)
+{
+	// determine the target object.
+	OBJECT_HANDLE obj = nullptr;
+	if (int const N = edit->get_selected_object_num(); N == 1)
+		obj = edit->get_selected_object(0);
+	else if (N == 0) obj = edit->get_focus_object();
+	if (obj == nullptr) {
+		// output faiure message.
+		logging::warn(L"Exactly one object must be selected.");
+		return;
+	}
+
+	// collect the midpoints.
+	auto points = find_midpoints(edit, obj);
+
+	// prepare the string to copy.
+	auto const str = midpoint::to_string(points, points.front());
+	[[assume(!str.empty())]];
+
+	// copy to the clipboard.
+	if (!W32::set_clipboard_text(str)) {
+		// output faiure message.
+		logging::warn(L"Failed to copy to the clipboard.");
+		return;
+	}
+}
+
+void paste_midpoints(EDIT_SECTION* edit, int origin_frame)
+{
+	// determine the target object.
+	// get the selected objects.
+	auto targets = get_selected_objects(edit);
+	if (targets.empty()) return; // no operation.
+
+	// get the midpoints from the clipboard.
+	auto const points = midpoint::from_string(W32::get_clipboard_text());
+	if (points.empty()) {
+		// output faiure message.
+		logging::warn(L"Invalid clipboard format.");
+		return;
+	}
+
+	// paste the midpoints to each object.
+	int add_objects = 0, added_count = 0;
+	for (auto const& [obj, pos] : targets) {
+		auto const layer_frame = edit->get_object_layer_frame(obj);
+		auto const midpoints = std::set<int>{ std::from_range, find_midpoints(edit, obj) };
+		// note that midpoints.back() is one frame beyond the end, but has no effect to below.
+
+		bool added = false;
+		for (auto const& pos : points) {
+			int const midpt = pos + (origin_frame >= 0 ? origin_frame : layer_frame.start);
+			if (midpt < layer_frame.start) continue;
+			else if (midpt >= layer_frame.end) break;
+			else if (!midpoints.contains(midpt) &&
+				edit->create_object_section(obj, midpt)) {
+				added_count++;
+				added = true;
+			}
+		}
+		if (added) add_objects++;
+	}
+
+	// output an information message.
+	if (added_count > 0) {
+		constexpr std::wstring_view
+			pat = L"Pasted %d midpoint(s) to %d object(s).";
+		constexpr size_t len_num = std::wstring_view{ L"-2147483648" }.size();
+		wchar_t buf[std::bit_ceil(pat.size() + 2 * (len_num - 2) + 1)];
+		auto const len = ::swprintf_s(buf, pat.data(), added_count, add_objects);
+		logging::info(buf);
+	}
+	else logging::info(L"No midpoints pasted.");
 }
 
 
@@ -1502,17 +1607,30 @@ constexpr tl_walkaround2::Commands::command edit_menu_items_arr[] = {
 	// midpoint deletion menu items.
 	{ sub(L"範囲内の中間点を全て削除"), [](EDIT_SECTION* edit)
 	{
-		delete_midpoints(edit, midpoint_range::selection, edit->info->frame);
+		delete_midpoints(edit, midpoint::range::selection, edit->info->frame);
 	}
 	},
 	{ sub(L"左側の中間点を全て削除"), [](EDIT_SECTION* edit)
 	{
-		delete_midpoints(edit, midpoint_range::backward, edit->info->frame);
+		delete_midpoints(edit, midpoint::range::backward, edit->info->frame);
 	}
 	},
 	{ sub(L"右側の中間点を全て削除"), [](EDIT_SECTION* edit)
 	{
-		delete_midpoints(edit, midpoint_range::forward, edit->info->frame);
+		delete_midpoints(edit, midpoint::range::forward, edit->info->frame);
+	}
+	},
+
+	// midpoint copy / paste menu items.
+	{ L"中間点をコピー", &copy_midpoints },
+	{ L"中間点貼り付け", [](EDIT_SECTION* edit)
+	{
+		paste_midpoints(edit, -1);
+	}
+	},
+	{ L"現在フレームから中間点貼り付け", [](EDIT_SECTION* edit)
+	{
+		paste_midpoints(edit, edit->info->frame);
 	}
 	},
 
@@ -1569,21 +1687,36 @@ constexpr tl_walkaround2::Commands::command obj_menu_items_arr[] = {
 	// midpoint deletion menu items.
 	{ L"中間点を全て削除", [](EDIT_SECTION* edit)
 	{
-		delete_midpoints(edit, midpoint_range::selection, edit->info->frame);
+		delete_midpoints(edit, midpoint::range::selection, edit->info->frame);
 	}
 	},
 	{ L"左側の中間点を全て削除", [](EDIT_SECTION* edit)
 	{
 		int layer, frame;
 		edit->get_mouse_layer_frame(&layer, &frame);
-		delete_midpoints(edit, midpoint_range::backward, frame);
+		delete_midpoints(edit, midpoint::range::backward, frame);
 	}
 	},
 	{ L"右側の中間点を全て削除", [](EDIT_SECTION* edit)
 	{
 		int layer, frame;
 		edit->get_mouse_layer_frame(&layer, &frame);
-		delete_midpoints(edit, midpoint_range::forward, frame);
+		delete_midpoints(edit, midpoint::range::forward, frame);
+	}
+	},
+
+	// midpoint copy / paste menu items.
+	{ L"中間点をコピー", &copy_midpoints },
+	{ L"中間点貼り付け", [](EDIT_SECTION* edit)
+	{
+		paste_midpoints(edit, -1);
+	}
+	},
+	{ L"ここから中間点貼り付け", [](EDIT_SECTION* edit)
+	{
+		int layer, frame;
+		edit->get_mouse_layer_frame(&layer, &frame);
+		paste_midpoints(edit, frame);
 	}
 	},
 
